@@ -83,6 +83,13 @@ class DarkGuardApp(ctk.CTk):
         elif name == "Network": self._network()
         elif name == "System": self._system_monitor()
         elif name == "Security": self._security_center()
+        elif name == "Autoruns": self._autoruns()
+        elif name == "Browser": self._browser_security()
+        elif name == "USB": self._usb_guard()
+        elif name == "Firewall": self._firewall_assistant()
+        elif name == "Files": self._file_analyzer()
+        elif name == "Game Mode": self._game_mode()
+        elif name == "Recovery": self._recovery_center()
         elif name == "Real-time": self._realtime()
         elif name == "History": self._history()
 
