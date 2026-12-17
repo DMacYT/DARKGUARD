@@ -18,19 +18,27 @@ def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
     return digest.hexdigest()
 
 
+def _contains_eicar(path: Path, chunk_size: int = 64 * 1024) -> bool:
+    overlap = b""
+    with path.open("rb") as stream:
+        while chunk := stream.read(chunk_size):
+            data = overlap + chunk
+            if EICAR_MARKER in data:
+                return True
+            overlap = data[-(len(EICAR_MARKER) - 1):]
+    return False
+
+
 def inspect_file(path: Path) -> dict:
-    """Inspect one file. Heuristic findings are explicitly marked as suspicious, not confirmed malware."""
+    """Inspect one file. Heuristic findings are suspicious, not confirmed malware."""
     result = {"path": str(path), "status": "clean", "reason": "No included detection rule matched", "sha256": None, "size": 0}
     try:
-        if not path.is_file() or path.is_symlink():
+        if path.is_symlink() or not path.is_file():
             result.update(status="skipped", reason="Not a regular file")
             return result
-        stat = path.stat()
-        result["size"] = stat.st_size
+        result["size"] = path.stat().st_size
         result["sha256"] = sha256_file(path)
-        with path.open("rb") as stream:
-            head = stream.read(1024 * 1024)
-        if EICAR_MARKER in head:
+        if _contains_eicar(path):
             result.update(status="threat", reason="EICAR antivirus test signature")
             return result
         lower_name = path.name.lower()
@@ -40,7 +48,8 @@ def inspect_file(path: Path) -> dict:
         suffix = path.suffix.lower()
         temp_roots = {Path(os.environ.get("TEMP", "C:/Windows/Temp")), Path(os.environ.get("TMP", "C:/Windows/Temp"))}
         try:
-            in_temp = any(root.resolve() in path.resolve().parents for root in temp_roots if root.exists())
+            resolved = path.resolve()
+            in_temp = any(root.resolve() in resolved.parents for root in temp_roots if root.exists())
         except OSError:
             in_temp = False
         if suffix in EXECUTABLE_SUFFIXES and in_temp:
@@ -52,6 +61,8 @@ def inspect_file(path: Path) -> dict:
 
 
 def iter_files(target: Path) -> Iterable[Path]:
+    if target.is_symlink():
+        return
     if target.is_file():
         yield target
         return
