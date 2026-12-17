@@ -188,7 +188,7 @@ class DarkGuardApp(ctk.CTk):
                 errors = []
                 for item in confirmed:
                     try:
-                        quarantine_file(item["path"])
+                        quarantine_file(item["path"], expected_sha256=item.get("sha256"))
                         moved.append(item["path"])
                     except Exception as exc:
                         errors.append(f"{item['path']}: {exc}")
