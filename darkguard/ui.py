@@ -20,6 +20,8 @@ from .system_info import metrics, processes
 from .startup import entries as startup_entries, disabled_entries, disable_registry_entry, restore_registry_entry
 from .network import connections as network_connections
 from .security import signature_status, defender_status
+from .advanced_tools import scheduled_tasks, services, firewall_profiles, usb_devices, browser_extensions, open_windows_settings
+from .file_tools import analyze_folder
 
 BG = "#101115"; PANEL = "#191B22"; PANEL2 = "#22252E"; RED = "#E23B45"; MUTED = "#9A9EAA"; GREEN = "#42C985"
 
@@ -47,7 +49,7 @@ class DarkGuardApp(ctk.CTk):
         ctk.CTkLabel(side, text="⬡  DARKGUARD", font=ctk.CTkFont(size=23, weight="bold"), text_color="white").pack(padx=20, pady=(28, 4), anchor="w")
         ctk.CTkLabel(side, text="ADVANCED PC SECURITY", font=ctk.CTkFont(size=10, weight="bold"), text_color=RED).pack(padx=22, pady=(0, 28), anchor="w")
         self.nav = {}
-        for name, glyph in [("Dashboard", "⌂"), ("Scanner", "⌕"), ("Quarantine", "▣"), ("Processes", "◉"), ("Startup", "↗"), ("Network", "⇄"), ("System", "▥"), ("Security", "◆"), ("Real-time", "◌"), ("History", "≡")]:
+        for name, glyph in [("Dashboard", "⌂"), ("Scanner", "⌕"), ("Quarantine", "▣"), ("Processes", "◉"), ("Startup", "↗"), ("Network", "⇄"), ("System", "▥"), ("Security", "◆"), ("Autoruns", "⌁"), ("Browser", "◈"), ("USB", "▤"), ("Firewall", "⛨"), ("Files", "▧"), ("Game Mode", "🎮"), ("Recovery", "↺"), ("Real-time", "◌"), ("History", "≡")]:
             btn = ctk.CTkButton(side, text=f"  {glyph}   {name}", anchor="w", height=43, corner_radius=9,
                                 fg_color="transparent", hover_color=PANEL2, text_color="#D7D9E0",
                                 command=lambda n=name: self.show_page(n))
@@ -567,6 +569,122 @@ class DarkGuardApp(ctk.CTk):
             "Unsigned does not automatically mean malware; a valid signature does not guarantee safety."
         )
         add_event({"type":"signature_inspection","path":p,"status":result["status"],"signer":result["signer"]})
+
+
+    def _autoruns(self):
+        self._header("Autoruns Manager", "Read-only inventory of scheduled tasks and automatic services • avoid disabling Windows components blindly")
+        bar=ctk.CTkFrame(self.main,fg_color="transparent");bar.grid(row=1,column=0,sticky="ew",pady=(82,8))
+        ctk.CTkButton(bar,text="Scheduled tasks",fg_color=RED,command=self._load_tasks).pack(side="left",padx=4)
+        ctk.CTkButton(bar,text="Automatic services",command=self._load_services).pack(side="left",padx=4)
+        self.autoruns_note=ctk.CTkLabel(self.main,text="Choose an inventory.",text_color=MUTED,anchor="w");self.autoruns_note.grid(row=2,column=0,sticky="ew",pady=4)
+        frame,self.autoruns_tree=self._table(self.main,("name","state","path","details"),{"name":"NAME","state":"STATE","path":"EXECUTABLE / TASK PATH","details":"DETAILS"},{"name":190,"state":100,"path":380,"details":250})
+        frame.grid(row=3,column=0,sticky="nsew");self.main.grid_rowconfigure(3,weight=1);self._load_tasks()
+
+    def _load_tasks(self):
+        rows,error=scheduled_tasks();self._render_inventory(self.autoruns_tree,rows,("Name","State","Path","Actions"),("name","state","path","details"))
+        self.autoruns_note.configure(text=("Scheduled tasks • inspection only. "+error) if error else f"{len(rows)} scheduled tasks • read-only")
+
+    def _load_services(self):
+        rows,error=services();self._render_inventory(self.autoruns_tree,rows,("DisplayName","State","PathName","StartName"),("name","state","path","details"))
+        self.autoruns_note.configure(text=("Automatic services • inspection only. "+error) if error else f"{len(rows)} automatic services • read-only")
+
+    def _render_inventory(self,tree,rows,keys,columns):
+        for item in tree.get_children():tree.delete(item)
+        for i,row in enumerate(rows):
+            values=[]
+            for key in keys:
+                value=row.get(key,"")
+                if isinstance(value,(dict,list)):value=str(value)
+                values.append(str(value or "")[:500])
+            tree.insert("","end",iid=str(i),values=values)
+        if not rows:tree.insert("","end",values=("No data","","",""))
+
+    def _browser_security(self):
+        self._header("Browser Security", "Installed browser extensions • inventory only; no extension is disabled or removed")
+        bar=ctk.CTkFrame(self.main,fg_color="transparent");bar.grid(row=1,column=0,sticky="ew",pady=(82,8))
+        ctk.CTkButton(bar,text="Refresh extensions",fg_color=RED,command=self._load_browser_extensions).pack(side="left")
+        frame,self.browser_tree=self._table(self.main,("browser","profile","name","version","path"),{"browser":"BROWSER","profile":"PROFILE","name":"EXTENSION","version":"VERSION","path":"MANIFEST PATH"},{"browser":100,"profile":110,"name":200,"version":90,"path":400})
+        frame.grid(row=2,column=0,sticky="nsew");self.main.grid_rowconfigure(2,weight=1);self._load_browser_extensions()
+
+    def _load_browser_extensions(self):
+        rows=browser_extensions()
+        for item in self.browser_tree.get_children():self.browser_tree.delete(item)
+        for i,row in enumerate(rows):self.browser_tree.insert("","end",iid=str(i),values=(row["browser"],row["profile"],row["name"],row["version"],row["path"]))
+        if not rows:self.browser_tree.insert("","end",values=("No supported browser extensions found","","","",""))
+
+    def _usb_guard(self):
+        self._header("USB Guard", "Connected USB device inventory • informational only, no automatic blocking")
+        bar=ctk.CTkFrame(self.main,fg_color="transparent");bar.grid(row=1,column=0,sticky="ew",pady=(82,8))
+        ctk.CTkButton(bar,text="Refresh devices",fg_color=RED,command=self._load_usb).pack(side="left")
+        frame,self.usb_tree=self._table(self.main,("status","class","name","instance"),{"status":"STATUS","class":"CLASS","name":"DEVICE","instance":"DEVICE ID"},{"status":90,"class":110,"name":260,"instance":420})
+        frame.grid(row=2,column=0,sticky="nsew");self.main.grid_rowconfigure(2,weight=1);self._load_usb()
+
+    def _load_usb(self):
+        rows,error=usb_devices()
+        self._render_inventory(self.usb_tree,rows,("Status","Class","FriendlyName","InstanceId"),("status","class","name","instance"))
+        if error:self.usb_tree.insert("","end",values=("INFO","",error,""))
+
+    def _firewall_assistant(self):
+        self._header("Firewall Assistant", "Review Windows Firewall profiles and open native Windows controls")
+        bar=ctk.CTkFrame(self.main,fg_color="transparent");bar.grid(row=1,column=0,sticky="ew",pady=(82,8))
+        ctk.CTkButton(bar,text="Refresh status",fg_color=RED,command=self._load_firewall).pack(side="left",padx=4)
+        ctk.CTkButton(bar,text="Open Firewall settings",command=lambda:open_windows_settings("ms-settings:windowsdefender")).pack(side="left",padx=4)
+        frame,self.firewall_tree=self._table(self.main,("name","enabled","inbound","outbound"),{"name":"PROFILE","enabled":"ENABLED","inbound":"DEFAULT INBOUND","outbound":"DEFAULT OUTBOUND"},{"name":150,"enabled":100,"inbound":200,"outbound":200})
+        frame.grid(row=2,column=0,sticky="nsew");self.main.grid_rowconfigure(2,weight=1);self._load_firewall()
+
+    def _load_firewall(self):
+        rows,error=firewall_profiles()
+        self._render_inventory(self.firewall_tree,rows,("Name","Enabled","DefaultInboundAction","DefaultOutboundAction"),("name","enabled","inbound","outbound"))
+        if error:self.firewall_tree.insert("","end",values=("Unavailable",error,"",""))
+
+    def _file_analyzer(self):
+        self._header("File Analyzer", "Find large files and exact SHA-256 duplicates • nothing is deleted or modified")
+        bar=ctk.CTkFrame(self.main,fg_color="transparent");bar.grid(row=1,column=0,sticky="ew",pady=(82,8))
+        self.file_folder=ctk.CTkEntry(bar,placeholder_text="Folder to analyze",width=500);self.file_folder.pack(side="left",fill="x",expand=True,padx=4)
+        ctk.CTkButton(bar,text="Browse",command=self._browse_file_folder).pack(side="left",padx=4)
+        ctk.CTkButton(bar,text="Analyze",fg_color=RED,command=self._run_file_analysis).pack(side="left",padx=4)
+        self.file_status=ctk.CTkLabel(self.main,text="Choose a folder. Large files threshold: 100 MB. Scan limit: 20,000 files.",text_color=MUTED,anchor="w");self.file_status.grid(row=2,column=0,sticky="ew",pady=6)
+        self.file_results=ctk.CTkTextbox(self.main,fg_color=PANEL);self.file_results.grid(row=3,column=0,sticky="nsew");self.main.grid_rowconfigure(3,weight=1)
+
+    def _browse_file_folder(self):
+        p=filedialog.askdirectory(title="Choose folder to analyze")
+        if p:self.file_folder.delete(0,"end");self.file_folder.insert(0,p)
+
+    def _run_file_analysis(self):
+        folder=self.file_folder.get().strip()
+        if not folder or not Path(folder).is_dir():messagebox.showinfo("File Analyzer","Choose an existing folder.");return
+        self.file_status.configure(text="Analyzing files and hashing duplicate candidates…")
+        self.file_results.delete("1.0","end")
+        def worker():
+            try:
+                result=analyze_folder(folder)
+                self.after(0,lambda:self._show_file_analysis(result))
+            except Exception as exc:self.after(0,lambda error=str(exc):self.file_status.configure(text="Analysis failed: "+error))
+        threading.Thread(target=worker,daemon=True).start()
+
+    def _show_file_analysis(self,result):
+        if not self.file_results.winfo_exists():return
+        self.file_status.configure(text=f"{result['files_scanned']} files • {len(result['large_files'])} large files • {len(result['duplicates'])} duplicate groups • {result['errors']} read errors"+(" • limit reached" if result["truncated"] else ""))
+        for item in result["large_files"][:100]:self.file_results.insert("end",f"LARGE  {item['size']/1048576:.1f} MB  {item['path']}\\n")
+        self.file_results.insert("end","\\nEXACT DUPLICATES (SHA-256)\\n")
+        for group in result["duplicates"]:
+            self.file_results.insert("end",f"{group['size']/1048576:.2f} MB • {group['sha256']}\\n")
+            for path in group["paths"]:self.file_results.insert("end",f"  {path}\\n")
+        if not result["large_files"] and not result["duplicates"]:self.file_results.insert("end","No large files or exact duplicates found within the scan limit.\\n")
+
+    def _game_mode(self):
+        self._header("Game Mode", "Use native Windows gaming controls; DARKGUARD will not silently change process priorities")
+        panel=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=14);panel.grid(row=1,column=0,sticky="new",pady=(82,12))
+        ctk.CTkLabel(panel,text="Windows Game Mode",font=ctk.CTkFont(size=20,weight="bold")).pack(anchor="w",padx=18,pady=(18,6))
+        ctk.CTkLabel(panel,text="Open Windows Game Mode settings. This page does not terminate services, disable security tools, or change process priorities.",text_color=MUTED,wraplength=700,justify="left").pack(anchor="w",padx=18,pady=(0,16))
+        ctk.CTkButton(panel,text="Open Windows Game Mode settings",fg_color=RED,command=lambda:open_windows_settings("ms-settings:gaming-gamemode")).pack(anchor="w",padx=18,pady=(0,18))
+
+    def _recovery_center(self):
+        self._header("Recovery Center", "Shortcuts to native Windows recovery and security tools • actions remain under Windows control")
+        panel=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=14);panel.grid(row=1,column=0,sticky="new",pady=(82,12))
+        for title,uri in (("Windows Security","ms-settings:windowsdefender"),("Recovery options","ms-settings:recovery"),("Windows Update","ms-settings:windowsupdate"),("Backup settings","ms-settings:backup")):
+            ctk.CTkButton(panel,text=title,command=lambda value=uri:open_windows_settings(value)).pack(anchor="w",padx=18,pady=8)
+        ctk.CTkLabel(panel,text="Offline Defender scans and recovery resets can restart or modify Windows. Launch them from Windows Security / Recovery so Windows can show its own warnings and confirmation.",text_color=MUTED,wraplength=720,justify="left").pack(anchor="w",padx=18,pady=18)
 
     def _realtime(self):
         self._header("Real-time watcher", "Experimental folder watcher — notifications only, not on-access protection.")
