@@ -2,7 +2,7 @@
 
 **A lightweight, local-first Windows security utility.**
 
-DARKGUARD is an experimental desktop application for scanning files, reviewing running processes, monitoring selected folders, and safely handling detected items. This is an **early alpha release (v0.1.0)**.
+DARKGUARD is an experimental desktop application for scanning files, reviewing running processes, monitoring selected folders, and safely handling detected items. This is an **early alpha release (v0.1.1)**.
 
 > [!WARNING]
 > DARKGUARD is **not a certified antivirus**. On Windows, its scanner now invokes Microsoft Defender for custom scans and also runs DARKGUARD's own limited checks. Keep Defender real-time protection and Windows Firewall enabled. A clean scan does not guarantee that a PC is malware-free.
@@ -13,7 +13,7 @@ DARKGUARD is an experimental desktop application for scanning files, reviewing r
 
 | Item | Details |
 | --- | --- |
-| Version | **0.1.0 Alpha** |
+| Version | **0.1.1 Alpha** |
 | Platform | Windows 10 / Windows 11 (64-bit build) |
 | License | MIT |
 | Status | Experimental MVP |
@@ -66,7 +66,7 @@ This release provides the first usable version of DARKGUARD's local scanning, qu
 
 1. Open the [DARKGUARD Releases](https://github.com/DMacYT/DARKGUARD/releases) page.
 2. Select the latest release.
-3. Under **Assets**, download the Windows installer: `DARKGUARD-Setup-0.1.0.exe`.
+3. Under **Assets**, download the Windows installer: `DARKGUARD-Setup-0.1.1.exe`.
 4. Run the installer and follow the setup instructions.
 5. Launch DARKGUARD and approve the Windows UAC prompt to start with administrator privileges.
 
