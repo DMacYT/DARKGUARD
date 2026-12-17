@@ -764,7 +764,8 @@ class DarkGuardApp(ctk.CTk):
         rows=process_tree();self.process_tree_rows={str(r["pid"]):r for r in rows}
         children={}
         for row in rows:children.setdefault(row["ppid"],[]).append(row)
-        pid_set={r["pid"] for r in rows}\n        roots=[r for r in rows if r["ppid"] not in pid_set]
+        pid_set={r["pid"] for r in rows}
+        roots=[r for r in rows if r["ppid"] not in pid_set]
         for item in self.tree_processes.get_children():self.tree_processes.delete(item)
         def add(row,parent=""):
             pid=str(row["pid"])
