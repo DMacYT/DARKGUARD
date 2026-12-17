@@ -5,11 +5,14 @@ import json
 from pathlib import Path
 
 BACKUP = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "DARKGUARD" / "startup-disabled.json"
+_SEP = chr(92)
+_RUN_PATH = _SEP.join(("Software", "Microsoft", "Windows", "CurrentVersion", "Run"))
+_RUN_ONCE_PATH = _SEP.join(("Software", "Microsoft", "Windows", "CurrentVersion", "RunOnce"))
 RUN_KEYS = (
-    (r"Software\Microsoft\Windows\CurrentVersion\\Run", "HKCU"),
-    (r"Software\Microsoft\Windows\CurrentVersion\\RunOnce", "HKCU"),
-    (r"Software\Microsoft\Windows\CurrentVersion\\Run", "HKLM"),
-    (r"Software\Microsoft\Windows\CurrentVersion\\RunOnce", "HKLM"),
+    (_RUN_PATH, "HKCU"),
+    (_RUN_ONCE_PATH, "HKCU"),
+    (_RUN_PATH, "HKLM"),
+    (_RUN_ONCE_PATH, "HKLM"),
 )
 
 
