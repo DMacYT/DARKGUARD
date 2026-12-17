@@ -748,7 +748,13 @@ class DarkGuardApp(ctk.CTk):
         bar=ctk.CTkFrame(self.main,fg_color="transparent");bar.grid(row=1,column=0,sticky="ew",pady=(82,8))
         ctk.CTkButton(bar,text="Refresh tree",fg_color=RED,command=self._load_process_tree).pack(side="left",padx=4)
         ctk.CTkButton(bar,text="Inspect loaded DLLs",command=self._inspect_process_modules).pack(side="left",padx=4)
-        frame,self.tree_processes=self._table(self.main,("name","pid","ppid","user","status","path"),{"name":"PROCESS","pid":"PID","ppid":"PARENT PID","user":"USER","status":"STATUS","path":"EXECUTABLE"},{"name":180,"pid":65,"ppid":75,"user":130,"status":100,"path":330})
+        frame=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=12);frame.grid_columnconfigure(0,weight=1);frame.grid_rowconfigure(0,weight=1)
+        self.tree_processes=ttk.Treeview(frame,columns=("name","pid","ppid","user","status","path"),show="tree headings",selectmode="browse")
+        self.tree_processes.heading("#0",text="PROCESS TREE");self.tree_processes.column("#0",width=210,minwidth=130)
+        for col,label,width in (("name","PROCESS",150),("pid","PID",65),("ppid","PARENT PID",75),("user","USER",120),("status","STATUS",90),("path","EXECUTABLE",300)):
+            self.tree_processes.heading(col,text=label);self.tree_processes.column(col,width=width,minwidth=55,anchor="w")
+        self.tree_processes.grid(row=0,column=0,sticky="nsew")
+        scroll=ttk.Scrollbar(frame,orient="vertical",command=self.tree_processes.yview);scroll.grid(row=0,column=1,sticky="ns");self.tree_processes.configure(yscrollcommand=scroll.set)
         frame.grid(row=2,column=0,sticky="nsew");self.main.grid_rowconfigure(2,weight=1)
         self.tree_details=ctk.CTkTextbox(self.main,fg_color=PANEL,height=110);self.tree_details.grid(row=3,column=0,sticky="ew",pady=8)
         self._load_process_tree()
@@ -758,12 +764,12 @@ class DarkGuardApp(ctk.CTk):
         rows=process_tree();self.process_tree_rows={str(r["pid"]):r for r in rows}
         children={}
         for row in rows:children.setdefault(row["ppid"],[]).append(row)
-        roots=[r for r in rows if r["ppid"] not in self.process_tree_rows]
+        pid_set={r["pid"] for r in rows}\n        roots=[r for r in rows if r["ppid"] not in pid_set]
         for item in self.tree_processes.get_children():self.tree_processes.delete(item)
         def add(row,parent=""):
             pid=str(row["pid"])
             if self.tree_processes.exists(pid):return
-            self.tree_processes.insert(parent,"end",iid=pid,values=(row["name"],pid,row["ppid"],row["user"],row["status"],row["path"]))
+            self.tree_processes.insert(parent,"end",iid=pid,text=row["name"],values=(row["name"],pid,row["ppid"],row["user"],row["status"],row["path"]))
             for child in sorted(children.get(row["pid"],[]),key=lambda x:x["name"].lower()):add(child,pid)
         for row in sorted(roots,key=lambda x:x["name"].lower()):add(row)
         self.tree_processes.bind("<<TreeviewSelect>>",lambda _e:self._show_process_tree_details())
