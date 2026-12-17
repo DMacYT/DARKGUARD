@@ -5,7 +5,7 @@ from darkguard import defender
 
 
 def test_defender_unavailable_off_windows(tmp_path, monkeypatch):
-    monkeypatch.setattr(defender.os, "name", "posix")
+    monkeypatch.setattr(defender, "_is_windows", lambda: False)
     result = defender.scan_with_defender(tmp_path)
     assert result["status"] == "unavailable"
 
@@ -15,7 +15,7 @@ def test_defender_custom_scan_uses_no_remediation(tmp_path, monkeypatch):
     target.mkdir()
     scanner = tmp_path / "MpCmdRun.exe"
     scanner.write_text("placeholder", encoding="utf-8")
-    monkeypatch.setattr(defender.os, "name", "nt")
+    monkeypatch.setattr(defender, "_is_windows", lambda: True)
     monkeypatch.setattr(defender, "find_mpcmdrun", lambda: scanner)
 
     captured = {}
