@@ -41,7 +41,7 @@ def test_sha256_is_stable(tmp_path: Path):
 def test_missing_file_returns_error_instead_of_crashing(tmp_path: Path):
     result = inspect_file(tmp_path / "does-not-exist.bin")
     assert result["status"] == "error"
-    assert "Could not read file" in result["reason"]
+    assert "does not exist" in result["reason"]
 
 
 def test_scan_progress_counts_clean_files(tmp_path: Path):
