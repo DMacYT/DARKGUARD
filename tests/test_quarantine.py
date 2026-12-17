@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 
 import pytest
 
@@ -34,3 +35,19 @@ def test_restore_refuses_to_overwrite_existing_file(tmp_path: Path, monkeypatch)
     with pytest.raises(FileExistsError):
         quarantine.restore_file(item["id"])
     assert original.read_text(encoding="utf-8") == "replacement"
+
+
+def test_tampered_index_cannot_delete_file_outside_quarantine(tmp_path: Path, monkeypatch):
+    root = tmp_path / "quarantine"
+    monkeypatch.setattr(quarantine, "ROOT", root)
+    monkeypatch.setattr(quarantine, "DATA", root / "index.json")
+    outside = tmp_path / "important.txt"
+    outside.write_text("keep me", encoding="utf-8")
+    root.mkdir()
+    (root / "index.json").write_text(json.dumps([{
+        "id": "tampered", "stored_path": str(outside), "original_path": str(outside)
+    }]), encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        quarantine.delete_item("tampered")
+    assert outside.read_text(encoding="utf-8") == "keep me"
