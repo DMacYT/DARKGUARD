@@ -20,7 +20,7 @@ def test_history_skips_corrupt_lines_and_respects_limit(tmp_path: Path, monkeypa
     monkeypatch.setattr(history, "ROOT", tmp_path)
     monkeypatch.setattr(history, "LOG", tmp_path / "events.jsonl")
     history.LOG.write_text(
-        '{"type":"one"}\\nnot-json\\n{"type":"two"}\\n{"type":"three"}\\n',
+        '{"type":"one"}\nnot-json\n{"type":"two"}\n{"type":"three"}\n',
         encoding="utf-8",
     )
 
