@@ -13,7 +13,8 @@ DATA = ROOT / "index.json"
 
 def _load() -> list[dict]:
     try:
-        return json.loads(DATA.read_text(encoding="utf-8")) if DATA.exists() else []
+        value = json.loads(DATA.read_text(encoding="utf-8")) if DATA.exists() else []
+        return value if isinstance(value, list) else []
     except (OSError, json.JSONDecodeError):
         return []
 
@@ -23,6 +24,20 @@ def _save(items: list[dict]) -> None:
     temp = DATA.with_suffix(".tmp")
     temp.write_text(json.dumps(items, indent=2), encoding="utf-8")
     temp.replace(DATA)
+
+
+def _stored_file(item: dict) -> Path:
+    raw = item.get("stored_path")
+    if not isinstance(raw, str) or not raw:
+        raise ValueError("Invalid quarantine record")
+    candidate = Path(raw)
+    if candidate.is_symlink():
+        raise ValueError("Quarantine storage cannot be a symbolic link")
+    resolved_root = ROOT.resolve()
+    resolved = candidate.resolve(strict=False)
+    if resolved.parent != resolved_root or not resolved.name.endswith(".quarantined"):
+        raise ValueError("Quarantine record points outside the managed storage")
+    return resolved
 
 
 def list_items() -> list[dict]:
@@ -56,27 +71,32 @@ def quarantine_file(source: str | Path) -> dict:
 
 def restore_file(item_id: str) -> Path:
     items = _load()
-    item = next((entry for entry in items if entry["id"] == item_id), None)
+    item = next((entry for entry in items if entry.get("id") == item_id), None)
     if not item:
         raise KeyError("Quarantine item not found")
-    stored = Path(item["stored_path"])
-    original = Path(item["original_path"])
-    if not stored.exists():
+    stored = _stored_file(item)
+    original_raw = item.get("original_path")
+    if not isinstance(original_raw, str) or not original_raw:
+        raise ValueError("Invalid original file path in quarantine record")
+    original = Path(original_raw)
+    if not stored.is_file():
         raise FileNotFoundError(stored)
-    if original.exists():
+    if original.exists() or original.is_symlink():
         raise FileExistsError(f"Restore destination already exists: {original}")
     original.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(stored), str(original))
-    _save([entry for entry in items if entry["id"] != item_id])
+    _save([entry for entry in items if entry.get("id") != item_id])
     return original
 
 
 def delete_item(item_id: str) -> None:
     items = _load()
-    item = next((entry for entry in items if entry["id"] == item_id), None)
+    item = next((entry for entry in items if entry.get("id") == item_id), None)
     if not item:
         raise KeyError("Quarantine item not found")
-    stored = Path(item["stored_path"])
+    stored = _stored_file(item)
     if stored.exists():
+        if not stored.is_file():
+            raise ValueError("Quarantine entry is not a regular file")
         stored.unlink()
-    _save([entry for entry in items if entry["id"] != item_id])
+    _save([entry for entry in items if entry.get("id") != item_id])
