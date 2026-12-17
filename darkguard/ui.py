@@ -343,13 +343,46 @@ class DarkGuardApp(ctk.CTk):
         except (ValueError, AttributeError): return None
 
     def _load_processes(self):
-        if not hasattr(self, "process_tree") or not self.process_tree.winfo_exists(): return
-        try:
-            self.process_cache = processes()
-            self.process_cache_by_pid = {p["pid"]: p for p in self.process_cache}
-            self._render_processes()
-        except Exception as exc:
-            messagebox.showerror("Process list", f"Could not load processes: {exc}")
+        if not hasattr(self, "process_tree") or not self.process_tree.winfo_exists():
+            return
+        if getattr(self, "_process_load_busy", False):
+            self._process_reload_requested = True
+            return
+        self._process_load_busy = True
+        self._process_reload_requested = False
+        self._process_load_token = getattr(self, "_process_load_token", 0) + 1
+        token = self._process_load_token
+        self.process_count.configure(text="Refreshing process list…")
+
+        def worker():
+            try:
+                rows = processes()
+                error = None
+            except Exception as exc:
+                rows = []
+                error = str(exc)
+
+            def finish():
+                if token != getattr(self, "_process_load_token", None):
+                    return
+                self._process_load_busy = False
+                if not hasattr(self, "process_tree") or not self.process_tree.winfo_exists():
+                    return
+                if error:
+                    self.process_count.configure(text=f"Could not load processes: {error}")
+                else:
+                    self.process_cache = rows
+                    self.process_cache_by_pid = {p["pid"]: p for p in rows}
+                    self._render_processes()
+                if getattr(self, "_process_reload_requested", False):
+                    self._load_processes()
+
+            try:
+                self.after(0, finish)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=worker, name="DARKGUARD-ProcessRefresh", daemon=True).start()
 
     def _render_processes(self):
         if not hasattr(self, "process_tree") or not self.process_tree.winfo_exists(): return
