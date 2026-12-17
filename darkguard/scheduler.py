@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 import threading
-from datetime import datetime, timedelta
+import time
 from pathlib import Path
 from typing import Callable
 
@@ -34,7 +34,7 @@ def save_schedule(enabled: bool, interval_hours: int, folder: str):
 
 
 class ScanScheduler:
-    """In-app scheduler; runs only while DARKGUARD remains open."""
+    """In-app scheduler; scans only while DARKGUARD remains open."""
     def __init__(self, callback: Callable[[str], None]):
         self.callback = callback
         self.stop_event = threading.Event()
@@ -51,12 +51,20 @@ class ScanScheduler:
         self.stop_event.set()
 
     def _run(self):
-        schedule = load_schedule()
-        if not schedule.get("enabled"):
-            return
-        interval = max(1, int(schedule.get("interval_hours", 24))) * 3600
-        # Avoid an immediate surprise scan on app startup.
-        while not self.stop_event.wait(interval):
-            folder = schedule.get("folder", str(Path.home()))
-            if Path(folder).is_dir():
-                self.callback(folder)
+        signature = None
+        next_run = None
+        while not self.stop_event.is_set():
+            schedule = load_schedule()
+            current = (bool(schedule.get("enabled")), int(schedule.get("interval_hours", 24)), str(schedule.get("folder", "")))
+            if current != signature:
+                signature = current
+                next_run = time.monotonic() + current[1] * 3600 if current[0] else None
+            if next_run is not None and time.monotonic() >= next_run:
+                folder = Path(current[2])
+                if folder.is_dir():
+                    try:
+                        self.callback(str(folder))
+                    except Exception:
+                        pass
+                next_run = time.monotonic() + current[1] * 3600
+            self.stop_event.wait(2)
