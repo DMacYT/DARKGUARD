@@ -35,3 +35,24 @@ def test_sha256_is_stable(tmp_path: Path):
     sample = tmp_path / "data.bin"
     sample.write_bytes(b"darkguard")
     assert len(sha256_file(sample)) == 64
+
+
+
+def test_missing_file_returns_error_instead_of_crashing(tmp_path: Path):
+    result = inspect_file(tmp_path / "does-not-exist.bin")
+    assert result["status"] == "error"
+    assert "Could not read file" in result["reason"]
+
+
+def test_scan_progress_counts_clean_files(tmp_path: Path):
+    from darkguard.engine import scan_path
+
+    (tmp_path / "one.txt").write_text("one", encoding="utf-8")
+    (tmp_path / "two.txt").write_text("two", encoding="utf-8")
+    updates = []
+
+    findings = scan_path(tmp_path, lambda count, current: updates.append((count, current)))
+
+    assert findings == []
+    assert [count for count, _ in updates] == [1, 2]
+    assert all(Path(current).is_file() for _, current in updates)
