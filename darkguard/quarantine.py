@@ -7,7 +7,7 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local")) / "DARKGUARD" / "Quarantine"
+ROOT = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local"))) / "DARKGUARD" / "Quarantine"
 DATA = ROOT / "index.json"
 
 
@@ -30,23 +30,33 @@ def list_items() -> list[dict]:
 
 
 def quarantine_file(source: str | Path) -> dict:
-    path = Path(source).resolve(strict=True)
-    if not path.is_file() or path.is_symlink():
+    candidate = Path(source).expanduser()
+    if candidate.is_symlink():
+        raise ValueError("Symbolic links cannot be quarantined")
+    path = candidate.resolve(strict=True)
+    if not path.is_file():
         raise ValueError("Only regular files can be quarantined")
     ROOT.mkdir(parents=True, exist_ok=True)
     item_id = uuid.uuid4().hex
     stored = ROOT / f"{item_id}.quarantined"
     original_name = path.name
     shutil.move(str(path), str(stored))
-    item = {"id": item_id, "original_path": str(path), "original_name": original_name,
-            "stored_path": str(stored), "quarantined_at": datetime.now(timezone.utc).isoformat()}
-    items = _load(); items.append(item); _save(items)
+    item = {
+        "id": item_id,
+        "original_path": str(path),
+        "original_name": original_name,
+        "stored_path": str(stored),
+        "quarantined_at": datetime.now(timezone.utc).isoformat(),
+    }
+    items = _load()
+    items.append(item)
+    _save(items)
     return item
 
 
 def restore_file(item_id: str) -> Path:
     items = _load()
-    item = next((x for x in items if x["id"] == item_id), None)
+    item = next((entry for entry in items if entry["id"] == item_id), None)
     if not item:
         raise KeyError("Quarantine item not found")
     stored = Path(item["stored_path"])
@@ -57,16 +67,16 @@ def restore_file(item_id: str) -> Path:
         raise FileExistsError(f"Restore destination already exists: {original}")
     original.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(stored), str(original))
-    _save([x for x in items if x["id"] != item_id])
+    _save([entry for entry in items if entry["id"] != item_id])
     return original
 
 
 def delete_item(item_id: str) -> None:
     items = _load()
-    item = next((x for x in items if x["id"] == item_id), None)
+    item = next((entry for entry in items if entry["id"] == item_id), None)
     if not item:
         raise KeyError("Quarantine item not found")
     stored = Path(item["stored_path"])
     if stored.exists():
         stored.unlink()
-    _save([x for x in items if x["id"] != item_id])
+    _save([entry for entry in items if entry["id"] != item_id])
