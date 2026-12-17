@@ -6,10 +6,10 @@ from pathlib import Path
 
 BACKUP = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "DARKGUARD" / "startup-disabled.json"
 RUN_KEYS = (
-    (r"Software\\Microsoft\\Windows\\CurrentVersion\\Run", "HKCU"),
-    (r"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "HKCU"),
-    (r"Software\\Microsoft\\Windows\\CurrentVersion\\Run", "HKLM"),
-    (r"Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", "HKLM"),
+    (r"Software\Microsoft\Windows\CurrentVersion\\Run", "HKCU"),
+    (r"Software\Microsoft\Windows\CurrentVersion\\RunOnce", "HKCU"),
+    (r"Software\Microsoft\Windows\CurrentVersion\\Run", "HKLM"),
+    (r"Software\Microsoft\Windows\CurrentVersion\\RunOnce", "HKLM"),
 )
 
 
