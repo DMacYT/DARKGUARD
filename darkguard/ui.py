@@ -28,6 +28,7 @@ from .dns_monitor import dns_cache
 from .scheduler import load_schedule, save_schedule
 from .reports import export_html_report
 from .updater import latest_release
+from .scheduler import ScanScheduler
 
 BG = "#101115"; PANEL = "#191B22"; PANEL2 = "#22252E"; RED = "#E23B45"; MUTED = "#9A9EAA"; GREEN = "#42C985"
 
@@ -43,9 +44,11 @@ class DarkGuardApp(ctk.CTk):
         ctk.set_default_color_theme("dark-blue")
         self.configure(fg_color=BG)
         self.monitor = FileMonitor(self._monitor_alert)
+        self.scheduler = ScanScheduler(lambda folder: self.after(0, lambda: self._start_scan(Path(folder))))
         self.scan_running = False
         self._build()
         self.show_page("Dashboard")
+        self.scheduler.start()
         self.after(1000, self._refresh_metrics)
 
     def _build(self):
@@ -96,6 +99,12 @@ class DarkGuardApp(ctk.CTk):
         elif name == "Files": self._file_analyzer()
         elif name == "Game Mode": self._game_mode()
         elif name == "Recovery": self._recovery_center()
+        elif name == "Threat Intel": self._threat_intel()
+        elif name == "Process Tree": self._process_tree_page()
+        elif name == "DNS Monitor": self._dns_page()
+        elif name == "Scheduler": self._scheduler_page()
+        elif name == "Reports": self._reports_page()
+        elif name == "Updates": self._updates_page()
         elif name == "Real-time": self._realtime()
         elif name == "History": self._history()
 
@@ -906,4 +915,4 @@ class DarkGuardApp(ctk.CTk):
             self.history_count.configure(text=f"{len(filtered)} / {len(events)} events")
 
     def on_close(self):
-        self.monitor.stop();self.destroy()
+        self.monitor.stop();self.scheduler.stop();self.destroy()
