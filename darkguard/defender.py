@@ -6,9 +6,13 @@ import subprocess
 from pathlib import Path
 
 
+def _is_windows() -> bool:
+    return os.name == "nt"
+
+
 def find_mpcmdrun() -> Path | None:
     """Find the newest installed Microsoft Defender command-line scanner."""
-    if os.name != "nt":
+    if not _is_windows():
         return None
 
     candidates: list[Path] = []
