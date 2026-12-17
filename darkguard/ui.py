@@ -251,40 +251,178 @@ class DarkGuardApp(ctk.CTk):
         ctk.CTkButton(prompt,text="Restore",fg_color=RED,command=restore).pack(pady=10)
 
     def _processes(self):
-        self._header("Process monitor", "Read-only process overview. Search by name, PID, or executable path.")
-        self.process_search=ctk.CTkEntry(self.main,placeholder_text="Search processes…",height=38)
-        self.process_search.grid(row=1,column=0,sticky="ew",pady=(82,10))
-        box=ctk.CTkTextbox(self.main,fg_color=PANEL,corner_radius=12)
-        box.grid(row=2,column=0,sticky="nsew",pady=(0,10))
-        controls=ctk.CTkFrame(self.main,fg_color="transparent")
-        controls.grid(row=3,column=0,sticky="ew")
-        ctk.CTkButton(controls,text="Refresh process list",fg_color=RED,command=lambda:self._load_processes(box)).pack(side="left")
-        self.process_count=ctk.CTkLabel(controls,text="Loading…",text_color=MUTED)
-        self.process_count.pack(side="left",padx=14)
-        self.process_search.bind("<KeyRelease>",lambda event:self._render_processes(box))
-        self._load_processes(box)
+        self._header("Process Explorer", "Live process table • inspect details • safely stop or suspend user processes")
+        toolbar = ctk.CTkFrame(self.main, fg_color="transparent")
+        toolbar.grid(row=1, column=0, sticky="ew", pady=(82, 8))
+        toolbar.grid_columnconfigure(0, weight=1)
+        self.process_search = ctk.CTkEntry(toolbar, placeholder_text="Search name, PID, path or user…", height=36)
+        self.process_search.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+        self.process_filter = ctk.CTkOptionMenu(toolbar, values=["All processes", "Review only", "High CPU (10%+)", "High memory (500 MB+)", "GPU memory"], command=lambda _: self._render_processes())
+        self.process_filter.grid(row=0, column=1, padx=4)
+        ctk.CTkButton(toolbar, text="↻ Refresh", fg_color=RED, command=self._load_processes).grid(row=0, column=2, padx=(8, 0))
+        table_frame = ctk.CTkFrame(self.main, fg_color=PANEL, corner_radius=12)
+        table_frame.grid(row=2, column=0, sticky="nsew", pady=(0, 8))
+        table_frame.grid_rowconfigure(0, weight=1); table_frame.grid_columnconfigure(0, weight=1)
+        columns = ("name", "pid", "cpu", "memory", "gpu", "user", "status", "risk")
+        self.process_tree = ttk.Treeview(table_frame, columns=columns, show="headings", selectmode="browse")
+        headings = {"name":"PROCESS", "pid":"PID", "cpu":"CPU %", "memory":"RAM MB",
+                    "gpu":"GPU VRAM MB", "user":"USER", "status":"STATUS", "risk":"CHECK"}
+        widths = {"name":190, "pid":65, "cpu":65, "memory":85, "gpu":95, "user":130, "status":85, "risk":85}
+        for col in columns:
+            self.process_tree.heading(col, text=headings[col], command=lambda c=col: self._sort_processes(c))
+            self.process_tree.column(col, width=widths[col], minwidth=50, anchor="w" if col in {"name","user","status","risk"} else "e")
+        style = ttk.Style()
+        style.theme_use("clam")
+        style.configure("Treeview", background="#191B22", fieldbackground="#191B22", foreground="#E6E7EB", rowheight=27, borderwidth=0)
+        style.configure("Treeview.Heading", background="#252832", foreground="#D7D9E0", relief="flat")
+        style.map("Treeview", background=[("selected", "#493039")], foreground=[("selected", "white")])
+        self.process_tree.tag_configure("review", foreground="#FF555D", background="#301B20")
+        self.process_tree.tag_configure("high", foreground="#FFC36B")
+        self.process_tree.grid(row=0, column=0, sticky="nsew")
+        yscroll = ttk.Scrollbar(table_frame, orient="vertical", command=self.process_tree.yview)
+        yscroll.grid(row=0, column=1, sticky="ns"); self.process_tree.configure(yscrollcommand=yscroll.set)
+        self.process_tree.bind("<<TreeviewSelect>>", self._show_process_details)
+        self.process_tree.bind("<Double-1>", lambda e: self._open_process_location())
+        self.process_tree.bind("<Button-3>", self._process_context_menu)
+        self.process_search.bind("<KeyRelease>", lambda e: self._render_processes())
+        self.process_count = ctk.CTkLabel(self.main, text="Loading process list…", text_color=MUTED)
+        self.process_count.grid(row=3, column=0, sticky="w", pady=(0, 6))
+        details = ctk.CTkFrame(self.main, fg_color=PANEL, corner_radius=12)
+        details.grid(row=4, column=0, sticky="ew", pady=(0, 8))
+        details.grid_columnconfigure(0, weight=1)
+        self.process_details = ctk.CTkLabel(details, text="Select a process to inspect its path, command line and review notes.", text_color=MUTED, justify="left", anchor="w", wraplength=850)
+        self.process_details.grid(row=0, column=0, sticky="ew", padx=14, pady=10)
+        actions = ctk.CTkFrame(self.main, fg_color="transparent")
+        actions.grid(row=5, column=0, sticky="ew")
+        ctk.CTkButton(actions, text="Open file location", command=self._open_process_location).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(actions, text="Suspend", command=self._suspend_process).pack(side="left", padx=6)
+        ctk.CTkButton(actions, text="Resume", command=self._resume_process).pack(side="left", padx=6)
+        ctk.CTkButton(actions, text="End process", fg_color=RED, hover_color="#B92D37", command=self._end_process).pack(side="right")
+        self._load_processes()
 
-    def _load_processes(self,box):
-        if not box.winfo_exists():return
+    def _selected_process(self):
+        if not hasattr(self, "process_tree") or not self.process_tree.winfo_exists(): return None
+        selected = self.process_tree.selection()
+        if not selected: return None
+        try: return self.process_cache_by_pid.get(int(selected[0]))
+        except (ValueError, AttributeError): return None
+
+    def _load_processes(self):
+        if not hasattr(self, "process_tree") or not self.process_tree.winfo_exists(): return
         try:
-            self.process_cache=processes()
-            self._render_processes(box)
+            self.process_cache = processes()
+            self.process_cache_by_pid = {p["pid"]: p for p in self.process_cache}
+            self._render_processes()
         except Exception as exc:
-            box.delete("1.0","end")
-            box.insert("end",f"Could not load process list: {exc}\\n")
+            messagebox.showerror("Process list", f"Could not load processes: {exc}")
 
-    def _render_processes(self,box):
-        if not box.winfo_exists():return
-        query=self.process_search.get().strip().casefold() if hasattr(self,"process_search") else ""
-        rows=[p for p in getattr(self,"process_cache",[]) if query in str(p["pid"]).casefold() or query in p["name"].casefold() or query in p["exe"].casefold()]
-        box.delete("1.0","end")
-        box.insert("end",f"{'PID':>8}  {'CPU':>6}  {'RAM MB':>9}  PROCESS / USER\\n"+"-"*88+"\\n")
+    def _render_processes(self):
+        if not hasattr(self, "process_tree") or not self.process_tree.winfo_exists(): return
+        query = self.process_search.get().strip().casefold()
+        mode = self.process_filter.get()
+        rows = []
+        for p in getattr(self, "process_cache", []):
+            if query and not any(query in str(p.get(k, "")).casefold() for k in ("pid","name","exe","user")): continue
+            if mode == "Review only" and p["risk"] != "REVIEW": continue
+            if mode == "High CPU (10%+)" and p["cpu"] < 10: continue
+            if mode == "High memory (500 MB+)" and p["memory"] < 500 * 1024 * 1024: continue
+            if mode == "GPU memory" and not p["gpu_memory"]: continue
+            rows.append(p)
+        for item in self.process_tree.get_children(): self.process_tree.delete(item)
         for p in rows:
-            box.insert("end",f"{p['pid']:>8}  {p['cpu']:>5.1f}%  {p['memory']/1048576:>8.1f}  {p['name']}  [{p['user']}]\\n")
-            if p["exe"]:
-                box.insert("end",f"          {p['exe']}\\n")
-        if hasattr(self,"process_count") and self.process_count.winfo_exists():
-            self.process_count.configure(text=f"{len(rows)} / {len(getattr(self,'process_cache',[]))} processes")
+            values = (p["name"], p["pid"], f'{p["cpu"]:.1f}', f'{p["memory"]/1048576:.1f}',
+                      f'{p["gpu_memory"]/1048576:.0f}' if p["gpu_memory"] else "—",
+                      p["user"], p["status"], p["risk"])
+            tag = "review" if p["risk"] == "REVIEW" else ("high" if p["cpu"] >= 50 else "")
+            self.process_tree.insert("", "end", iid=str(p["pid"]), values=values, tags=(tag,) if tag else ())
+        gpu_note = "NVIDIA telemetry available" if any(p["gpu_total"] is not None for p in rows) else "GPU per-process data unavailable (NVIDIA nvidia-smi only)"
+        self.process_count.configure(text=f"{len(rows)} shown / {len(getattr(self, 'process_cache', []))} processes • {gpu_note} • refresh to update")
+
+    def _sort_processes(self, column):
+        keys = {"name":"name","pid":"pid","cpu":"cpu","memory":"memory","gpu":"gpu_memory","user":"user","status":"status","risk":"risk"}
+        key = keys[column]
+        self.process_cache.sort(key=lambda p: p.get(key) or 0, reverse=not getattr(self, "_process_sort_reverse", False))
+        self._process_sort_reverse = not getattr(self, "_process_sort_reverse", False)
+        self._render_processes()
+
+    def _show_process_details(self, _event=None):
+        p = self._selected_process()
+        if not p: return
+        try:
+            proc = psutil.Process(p["pid"])
+            cmd = " ".join(proc.cmdline())
+        except (psutil.Error, OSError):
+            cmd = "Command line unavailable (process exited or access denied)"
+        path = p["exe"] or "Executable path unavailable"
+        warning = f'\nReview note: {p["risk_reason"]}' if p["risk"] == "REVIEW" else ""
+        self.process_details.configure(text=f'{p["name"]}  •  PID {p["pid"]}  •  {p["user"]}\nPath: {path}\nCommand: {cmd[:500]}\nThreads: {p["threads"]}  •  RAM: {p["memory"]/1048576:.1f} MB  •  GPU VRAM: {p["gpu_memory"]/1048576:.0f} MB{warning}')
+
+    def _process_context_menu(self, event):
+        row = self.process_tree.identify_row(event.y)
+        if row:
+            self.process_tree.selection_set(row)
+            menu = tk.Menu(self, tearoff=0)
+            menu.add_command(label="Open file location", command=self._open_process_location)
+            menu.add_command(label="Suspend process", command=self._suspend_process)
+            menu.add_command(label="Resume process", command=self._resume_process)
+            menu.add_separator()
+            menu.add_command(label="End process…", command=self._end_process)
+            menu.tk_popup(event.x_root, event.y_root)
+
+    def _open_process_location(self):
+        p = self._selected_process()
+        if not p or not p["exe"]: messagebox.showinfo("Process Explorer", "Executable path is unavailable."); return
+        try:
+            if os.name == "nt": subprocess.Popen(["explorer.exe", f'/select,{p["exe"]}'])
+            else: messagebox.showinfo("Executable path", p["exe"])
+        except OSError as exc: messagebox.showerror("Open location", str(exc))
+
+    def _protected_process(self, p):
+        protected_names = {"system", "registry", "smss.exe", "csrss.exe", "wininit.exe", "services.exe",
+                           "lsass.exe", "winlogon.exe", "svchost.exe", "fontdrvhost.exe", "dwm.exe"}
+        return p["pid"] in {0, 4, os.getpid()} or p["name"].casefold() in protected_names
+
+    def _end_process(self):
+        p = self._selected_process()
+        if not p: messagebox.showinfo("End process", "Select a process first."); return
+        if self._protected_process(p):
+            messagebox.showwarning("Protected process", "DARKGUARD blocks stopping core Windows and its own processes.")
+            return
+        if not messagebox.askyesno("End process", f'Force close "{p["name"]}" (PID {p["pid"]})?\n\nUnsaved work may be lost and Windows or other apps may become unstable.'):
+            return
+        try:
+            proc = psutil.Process(p["pid"]); proc.terminate()
+            try: proc.wait(timeout=4)
+            except psutil.TimeoutExpired: proc.kill()
+            add_event({"type":"process_terminated","pid":p["pid"],"name":p["name"]})
+            self._load_processes()
+        except psutil.AccessDenied: messagebox.showerror("Access denied", "Windows denied this action. Some protected processes cannot be stopped.")
+        except psutil.NoSuchProcess: self._load_processes()
+        except psutil.Error as exc: messagebox.showerror("Could not stop process", str(exc))
+
+    def _suspend_process(self):
+        self._change_process_state("suspend")
+
+    def _resume_process(self):
+        self._change_process_state("resume")
+
+    def _change_process_state(self, action):
+        p = self._selected_process()
+        if not p: messagebox.showinfo("Process", "Select a process first."); return
+        if self._protected_process(p):
+            messagebox.showwarning("Protected process", "DARKGUARD blocks changing the state of core Windows and its own processes.")
+            return
+        verb = "Suspend" if action == "suspend" else "Resume"
+        if not messagebox.askyesno(verb, f'{verb} "{p["name"]}" (PID {p["pid"]})? This can interrupt applications or system tasks.'):
+            return
+        try:
+            proc = psutil.Process(p["pid"])
+            getattr(proc, action)()
+            add_event({"type":f"process_{action}d","pid":p["pid"],"name":p["name"]})
+            self._load_processes()
+        except psutil.AccessDenied: messagebox.showerror(verb, "Windows denied this action.")
+        except psutil.NoSuchProcess: self._load_processes()
+        except psutil.Error as exc: messagebox.showerror(verb, str(exc))
 
     def _realtime(self):
         self._header("Real-time watcher", "Experimental folder watcher — notifications only, not on-access protection.")
