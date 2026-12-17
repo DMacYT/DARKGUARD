@@ -22,7 +22,8 @@ def test_eicar_signature_split_across_read_chunks_is_detected(tmp_path: Path, mo
 
     sample = tmp_path / "split-eicar.bin"
     sample.write_bytes(b"A" * 31 + EICAR_MARKER + b"B" * 20)
-    monkeypatch.setattr(engine, "_hash_and_check_eicar", lambda path: engine._hash_and_check_eicar(path, chunk_size=32))
+    original = engine._hash_and_check_eicar
+    monkeypatch.setattr(engine, "_hash_and_check_eicar", lambda path: original(path, chunk_size=32))
     assert inspect_file(sample)["status"] == "threat"
 
 
