@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -44,24 +45,45 @@ def list_items() -> list[dict]:
     return _load()
 
 
-def quarantine_file(source: str | Path) -> dict:
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def quarantine_file(source: str | Path, expected_sha256: str | None = None) -> dict:
     candidate = Path(source).expanduser()
     if candidate.is_symlink():
         raise ValueError("Symbolic links cannot be quarantined")
     path = candidate.resolve(strict=True)
     if not path.is_file():
         raise ValueError("Only regular files can be quarantined")
+    if expected_sha256 is not None:
+        actual_sha256 = _sha256(path)
+        if actual_sha256.casefold() != expected_sha256.casefold():
+            raise ValueError("File changed after scanning; scan it again before quarantining")
+    else:
+        actual_sha256 = _sha256(path)
     ROOT.mkdir(parents=True, exist_ok=True)
     item_id = uuid.uuid4().hex
     stored = ROOT / f"{item_id}.quarantined"
     original_name = path.name
     shutil.move(str(path), str(stored))
+    if _sha256(stored) != actual_sha256:
+        try:
+            if not path.exists():
+                shutil.move(str(stored), str(path))
+        finally:
+            raise OSError("Quarantined copy failed its SHA-256 integrity check")
     item = {
         "id": item_id,
         "original_path": str(path),
         "original_name": original_name,
         "stored_path": str(stored),
         "quarantined_at": datetime.now(timezone.utc).isoformat(),
+        "sha256": actual_sha256,
     }
     items = _load()
     items.append(item)
