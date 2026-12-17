@@ -272,10 +272,35 @@ class DarkGuardApp(ctk.CTk):
         messagebox.showwarning("DARKGUARD finding",f"{result['status'].upper()}\n{result['path']}\n{result['reason']}\n\nReview this file; heuristic results can be false positives.")
 
     def _history(self):
-        self._header("Activity history", "Recent local scan and monitoring events.")
-        box=ctk.CTkTextbox(self.main,fg_color=PANEL,corner_radius=12);box.grid(row=1,column=0,sticky="nsew",pady=(82,0))
-        for event in read_events():box.insert("end",f"{event.get('timestamp','')}  |  {event.get('type','event')}\n{event}\n\n")
-        if not read_events():box.insert("end","No activity recorded yet.\n")
+        self._header("Activity history", "Local scan and monitoring events. Stored on this PC.")
+        self.history_filter=ctk.CTkEntry(self.main,placeholder_text="Filter by event type or text…",height=38)
+        self.history_filter.grid(row=1,column=0,sticky="ew",pady=(82,8))
+        box=ctk.CTkTextbox(self.main,fg_color=PANEL,corner_radius=12)
+        box.grid(row=2,column=0,sticky="nsew",pady=(0,10))
+        controls=ctk.CTkFrame(self.main,fg_color="transparent")
+        controls.grid(row=3,column=0,sticky="ew")
+        ctk.CTkButton(controls,text="Refresh history",fg_color=RED,command=lambda:self._load_history(box)).pack(side="left")
+        self.history_count=ctk.CTkLabel(controls,text="",text_color=MUTED)
+        self.history_count.pack(side="left",padx=14)
+        self.history_filter.bind("<KeyRelease>",lambda event:self._render_history(box))
+        self._load_history(box)
+
+    def _load_history(self,box):
+        if not box.winfo_exists():return
+        self.history_events=read_events(limit=500)
+        self._render_history(box)
+
+    def _render_history(self,box):
+        if not box.winfo_exists():return
+        query=self.history_filter.get().strip().casefold() if hasattr(self,"history_filter") else ""
+        events=getattr(self,"history_events",[])
+        filtered=[event for event in events if query in str(event).casefold()]
+        box.delete("1.0","end")
+        for event in filtered:
+            box.insert("end",f"{event.get('timestamp','')}  |  {event.get('type','event')}\\n{event}\\n\\n")
+        if not filtered:box.insert("end","No matching activity events.\\n")
+        if hasattr(self,"history_count") and self.history_count.winfo_exists():
+            self.history_count.configure(text=f"{len(filtered)} / {len(events)} events")
 
     def on_close(self):
         self.monitor.stop();self.destroy()
