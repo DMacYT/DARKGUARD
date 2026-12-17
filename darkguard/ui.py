@@ -1,0 +1,227 @@
+from __future__ import annotations
+
+import threading
+import tkinter as tk
+from tkinter import filedialog, messagebox, ttk
+from pathlib import Path
+
+import customtkinter as ctk
+
+from .engine import scan_path
+from .history import add_event, read_events
+from .monitor import FileMonitor
+from .quarantine import list_items, quarantine_file, restore_file, delete_item
+from .system_info import metrics, processes
+
+BG = "#101115"; PANEL = "#191B22"; PANEL2 = "#22252E"; RED = "#E23B45"; MUTED = "#9A9EAA"; GREEN = "#42C985"
+
+
+class DarkGuardApp(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+        self.title("DARKGUARD — Advanced PC Security")
+        self.geometry("1180x760")
+        self.minsize(980, 640)
+        ctk.set_appearance_mode("dark")
+        ctk.set_default_color_theme("dark-blue")
+        self.configure(fg_color=BG)
+        self.monitor = FileMonitor(self._monitor_alert)
+        self._build()
+        self.show_page("Dashboard")
+        self.after(1000, self._refresh_metrics)
+
+    def _build(self):
+        self.grid_columnconfigure(1, weight=1); self.grid_rowconfigure(0, weight=1)
+        side = ctk.CTkFrame(self, width=220, corner_radius=0, fg_color="#15171D")
+        side.grid(row=0, column=0, sticky="nsew"); side.grid_propagate(False)
+        ctk.CTkLabel(side, text="⬡  DARKGUARD", font=ctk.CTkFont(size=23, weight="bold"), text_color="white").pack(padx=20, pady=(28, 4), anchor="w")
+        ctk.CTkLabel(side, text="ADVANCED PC SECURITY", font=ctk.CTkFont(size=10, weight="bold"), text_color=RED).pack(padx=22, pady=(0, 28), anchor="w")
+        self.nav = {}
+        for name, glyph in [("Dashboard", "⌂"), ("Scanner", "⌕"), ("Quarantine", "▣"), ("Processes", "◉"), ("Real-time", "◌"), ("History", "≡")]:
+            btn = ctk.CTkButton(side, text=f"  {glyph}   {name}", anchor="w", height=43, corner_radius=9,
+                                fg_color="transparent", hover_color=PANEL2, text_color="#D7D9E0",
+                                command=lambda n=name: self.show_page(n))
+            btn.pack(fill="x", padx=12, pady=3); self.nav[name] = btn
+        ctk.CTkLabel(side, text="DEVELOPMENT BUILD  •  v0.1.0", text_color=MUTED, font=ctk.CTkFont(size=10)).pack(side="bottom", padx=14, pady=18)
+        self.main = ctk.CTkFrame(self, fg_color=BG, corner_radius=0); self.main.grid(row=0, column=1, sticky="nsew", padx=28, pady=24)
+        self.main.grid_columnconfigure(0, weight=1); self.main.grid_rowconfigure(1, weight=1)
+
+    def _clear(self):
+        for child in self.main.winfo_children(): child.destroy()
+
+    def _header(self, title, subtitle):
+        ctk.CTkLabel(self.main, text=title, font=ctk.CTkFont(size=29, weight="bold"), text_color="white").grid(row=0, column=0, sticky="w")
+        ctk.CTkLabel(self.main, text=subtitle, font=ctk.CTkFont(size=12), text_color=MUTED).grid(row=0, column=0, sticky="w", pady=(48, 0))
+
+    def _card(self, parent, title, value, note, color="white"):
+        card = ctk.CTkFrame(parent, fg_color=PANEL, corner_radius=14)
+        ctk.CTkLabel(card, text=title.upper(), text_color=MUTED, font=ctk.CTkFont(size=10, weight="bold")).pack(anchor="w", padx=17, pady=(15, 5))
+        ctk.CTkLabel(card, text=value, text_color=color, font=ctk.CTkFont(size=27, weight="bold")).pack(anchor="w", padx=17)
+        ctk.CTkLabel(card, text=note, text_color=MUTED, font=ctk.CTkFont(size=10)).pack(anchor="w", padx=17, pady=(2, 15))
+        return card
+
+    def show_page(self, name):
+        for key, btn in self.nav.items(): btn.configure(fg_color="#382025" if key == name else "transparent", text_color="white" if key == name else "#D7D9E0")
+        self._clear()
+        if name == "Dashboard": self._dashboard()
+        elif name == "Scanner": self._scanner()
+        elif name == "Quarantine": self._quarantine()
+        elif name == "Processes": self._processes()
+        elif name == "Real-time": self._realtime()
+        elif name == "History": self._history()
+
+    def _dashboard(self):
+        self._header("Security overview", "Your local security workspace")
+        hero = ctk.CTkFrame(self.main, fg_color=PANEL, corner_radius=16); hero.grid(row=1, column=0, sticky="new", pady=(82, 18)); hero.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(hero, text="◈", text_color=GREEN, font=ctk.CTkFont(size=48)).grid(row=0, column=0, padx=22, pady=(20, 0), sticky="w")
+        ctk.CTkLabel(hero, text="DARKGUARD is running", text_color="white", font=ctk.CTkFont(size=22, weight="bold")).grid(row=1, column=0, padx=22, sticky="w")
+        ctk.CTkLabel(hero, text="Local scanning is available. Keep Microsoft Defender enabled for continuous system protection.", text_color=MUTED, wraplength=700).grid(row=2, column=0, padx=22, pady=(5, 20), sticky="w")
+        cards = ctk.CTkFrame(self.main, fg_color="transparent"); cards.grid(row=2, column=0, sticky="ew"); cards.grid_columnconfigure((0,1,2), weight=1)
+        self.cpu_card = self._card(cards, "CPU usage", "—", "Live system metric"); self.cpu_card.grid(row=0,column=0,sticky="ew",padx=(0,8))
+        self.ram_card = self._card(cards, "Memory usage", "—", "Live system metric"); self.ram_card.grid(row=0,column=1,sticky="ew",padx=8)
+        self.proc_card = self._card(cards, "Processes", "—", "Visible process count"); self.proc_card.grid(row=0,column=2,sticky="ew",padx=(8,0))
+        ctk.CTkButton(self.main, text="Start quick scan", fg_color=RED, hover_color="#B92D37", height=43, command=lambda: self._start_scan(Path.home())).grid(row=3,column=0,sticky="w",pady=20)
+        self._refresh_metric_cards()
+
+    def _refresh_metrics(self):
+        if not self.winfo_exists(): return
+        self._refresh_metric_cards(); self.after(2500, self._refresh_metrics)
+
+    def _refresh_metric_cards(self):
+        try:
+            data = metrics()
+            for card, value in [(getattr(self,"cpu_card",None),f"{data['cpu']:.0f}%"),(getattr(self,"ram_card",None),f"{data['memory']:.0f}%"),(getattr(self,"proc_card",None),str(data['processes']))]:
+                if card and card.winfo_exists(): card.winfo_children()[1].configure(text=value)
+        except Exception: pass
+
+    def _scanner(self):
+        self._header("Threat scanner", "Choose a scan scope. Findings are advisory until reviewed.")
+        area = ctk.CTkFrame(self.main, fg_color=PANEL, corner_radius=14); area.grid(row=1,column=0,sticky="new",pady=(82,15)); area.grid_columnconfigure(0,weight=1)
+        ctk.CTkLabel(area,text="Scan your files",font=ctk.CTkFont(size=20,weight="bold")).grid(row=0,column=0,sticky="w",padx=20,pady=(20,8))
+        ctk.CTkLabel(area,text="Quick scan checks your user profile. Full scan checks common user-accessible locations. Custom scan lets you choose a folder.",text_color=MUTED,wraplength=700).grid(row=1,column=0,sticky="w",padx=20,pady=(0,16))
+        buttons=ctk.CTkFrame(area,fg_color="transparent"); buttons.grid(row=2,column=0,sticky="w",padx=16,pady=(0,18))
+        ctk.CTkButton(buttons,text="Quick scan",fg_color=RED,command=lambda:self._start_scan(Path.home())).pack(side="left",padx=5)
+        ctk.CTkButton(buttons,text="Full user scan",command=self._full_scan).pack(side="left",padx=5)
+        ctk.CTkButton(buttons,text="Choose folder",command=self._choose_scan).pack(side="left",padx=5)
+        self.scan_status=ctk.CTkLabel(self.main,text="Ready",text_color=MUTED); self.scan_status.grid(row=2,column=0,sticky="w",pady=5)
+        self.scan_progress=ctk.CTkProgressBar(self.main,progress_color=RED); self.scan_progress.grid(row=3,column=0,sticky="ew",pady=8); self.scan_progress.set(0)
+        self.scan_results=ctk.CTkTextbox(self.main,fg_color=PANEL,corner_radius=12); self.scan_results.grid(row=4,column=0,sticky="nsew",pady=12); self.scan_results.insert("end","No scan results yet.\n")
+
+    def _full_scan(self):
+        roots=[Path.home()/"Desktop",Path.home()/"Downloads",Path.home()/"Documents"]
+        roots=[p for p in roots if p.exists()]
+        self._start_scan(roots)
+
+    def _choose_scan(self):
+        folder=filedialog.askdirectory(title="Choose folder to scan")
+        if folder:self._start_scan(Path(folder))
+
+    def _start_scan(self, target):
+        if isinstance(target,list): targets=target
+        else: targets=[target]
+        if not targets:return
+        if hasattr(self,"scan_status") and self.scan_status.winfo_exists(): self.scan_status.configure(text="Scanning…")
+        if hasattr(self,"scan_results") and self.scan_results.winfo_exists(): self.scan_results.delete("1.0","end")
+        if hasattr(self,"scan_progress") and self.scan_progress.winfo_exists(): self.scan_progress.set(0)
+        def worker():
+            findings=[]; checked=0
+            for path in targets:
+                def progress(count,current):
+                    self.after(0,lambda c=count,p=current:self._scan_progress(c,p))
+                findings.extend(scan_path(path,progress))
+            checked=sum(1 for _ in findings)
+            add_event({"type":"scan","targets":[str(p) for p in targets],"findings":findings,"finding_count":len(findings)})
+            self.after(0,lambda:self._scan_done(findings))
+        threading.Thread(target=worker,daemon=True).start()
+
+    def _scan_progress(self,count,path):
+        if hasattr(self,"scan_status") and self.scan_status.winfo_exists(): self.scan_status.configure(text=f"Scanning: {Path(path).name}")
+
+    def _scan_done(self,findings):
+        if not hasattr(self,"scan_results") or not self.scan_results.winfo_exists(): return
+        self.scan_progress.set(1); self.scan_status.configure(text=f"Scan complete • {len(findings)} finding(s)")
+        if not findings:self.scan_results.insert("end","No included detection rules matched. This does not prove the system is malware-free.\n")
+        for item in findings:self.scan_results.insert("end",f"[{item['status'].upper()}] {item['path']}\nReason: {item['reason']}\nSHA-256: {item['sha256']}\n\n")
+
+    def _quarantine(self):
+        self._header("Quarantine", "Isolated files are stored locally until you restore or delete them.")
+        frame=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=12); frame.grid(row=1,column=0,sticky="nsew",pady=(82,0)); frame.grid_columnconfigure(0,weight=1); frame.grid_rowconfigure(0,weight=1)
+        self.qbox=ctk.CTkTextbox(frame,fg_color=PANEL2); self.qbox.grid(row=0,column=0,columnspan=3,sticky="nsew",padx=12,pady=12)
+        ctk.CTkButton(frame,text="Refresh",command=self._refresh_quarantine).grid(row=1,column=0,padx=12,pady=12,sticky="w")
+        ctk.CTkButton(frame,text="Quarantine file…",fg_color=RED,command=self._manual_quarantine).grid(row=1,column=1,padx=5,pady=12)
+        ctk.CTkButton(frame,text="Restore by ID…",command=self._restore_prompt).grid(row=1,column=2,padx=12,pady=12,sticky="e")
+        self._refresh_quarantine()
+
+    def _refresh_quarantine(self):
+        if not hasattr(self,"qbox") or not self.qbox.winfo_exists():return
+        self.qbox.delete("1.0","end")
+        for item in list_items():self.qbox.insert("end",f"ID: {item['id']}\nFile: {item['original_path']}\nDate: {item['quarantined_at']}\n\n")
+        if not list_items():self.qbox.insert("end","Quarantine is empty.\n")
+
+    def _manual_quarantine(self):
+        path=filedialog.askopenfilename(title="Select a file to quarantine")
+        if not path:return
+        if not messagebox.askyesno("Confirm quarantine",f"Move this file into DARKGUARD quarantine?\n\n{path}"):return
+        try:quarantine_file(path); self._refresh_quarantine(); messagebox.showinfo("Quarantined","File moved to quarantine.")
+        except Exception as exc:messagebox.showerror("Quarantine failed",str(exc))
+
+    def _restore_prompt(self):
+        items=list_items()
+        if not items:messagebox.showinfo("Quarantine","Nothing to restore.");return
+        prompt=tk.Toplevel(self); prompt.title("Restore item"); prompt.geometry("500x150"); prompt.configure(bg=BG)
+        ctk.CTkLabel(prompt,text="Enter the quarantine ID shown in the list:").pack(padx=16,pady=12)
+        entry=ctk.CTkEntry(prompt,width=450);entry.pack(padx=16,pady=5)
+        def restore():
+            try:restore_file(entry.get().strip());prompt.destroy();self._refresh_quarantine();messagebox.showinfo("Restored","File restored to its original location.")
+            except Exception as exc:messagebox.showerror("Restore failed",str(exc))
+        ctk.CTkButton(prompt,text="Restore",fg_color=RED,command=restore).pack(pady=10)
+
+    def _processes(self):
+        self._header("Process monitor", "A read-only view of processes visible to your Windows account.")
+        box=ctk.CTkTextbox(self.main,fg_color=PANEL,corner_radius=12);box.grid(row=1,column=0,sticky="nsew",pady=(82,10))
+        ctk.CTkButton(self.main,text="Refresh process list",fg_color=RED,command=lambda:self._load_processes(box)).grid(row=2,column=0,sticky="w")
+        self._load_processes(box)
+
+    def _load_processes(self,box):
+        if not box.winfo_exists():return
+        box.delete("1.0","end");box.insert("end",f"{'PID':>8}  {'CPU':>6}  {'RAM MB':>9}  PROCESS\n"+"-"*65+"\n")
+        for p in processes():box.insert("end",f"{p['pid']:>8}  {p['cpu']:>5.1f}%  {p['memory']/1048576:>8.1f}  {p['name']}\n")
+
+    def _realtime(self):
+        self._header("Real-time watcher", "Experimental folder watcher — notifications only, not on-access protection.")
+        panel=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=14);panel.grid(row=1,column=0,sticky="new",pady=(82,15));panel.grid_columnconfigure(0,weight=1)
+        self.watch_path=ctk.CTkEntry(panel,placeholder_text="Folder to monitor",width=500);self.watch_path.grid(row=0,column=0,padx=18,pady=18,sticky="ew")
+        ctk.CTkButton(panel,text="Browse",command=self._browse_watch).grid(row=0,column=1,padx=8)
+        ctk.CTkButton(panel,text="Start watcher",fg_color=RED,command=self._start_watch).grid(row=1,column=0,padx=18,pady=(0,18),sticky="w")
+        ctk.CTkButton(panel,text="Stop watcher",command=self._stop_watch).grid(row=1,column=1,padx=8,pady=(0,18))
+        self.watch_log=ctk.CTkTextbox(self.main,fg_color=PANEL);self.watch_log.grid(row=2,column=0,sticky="nsew",pady=10)
+        self.watch_log.insert("end","Watcher is stopped. Choose a folder and start monitoring.\n")
+
+    def _browse_watch(self):
+        path=filedialog.askdirectory(title="Choose folder to monitor")
+        if path:self.watch_path.delete(0,"end");self.watch_path.insert(0,path)
+
+    def _start_watch(self):
+        try:self.monitor.start(self.watch_path.get());self.watch_log.insert("end","Watcher started.\n")
+        except Exception as exc:messagebox.showerror("Watcher error",str(exc))
+
+    def _stop_watch(self):
+        self.monitor.stop()
+        if hasattr(self,"watch_log") and self.watch_log.winfo_exists():self.watch_log.insert("end","Watcher stopped.\n")
+
+    def _monitor_alert(self,result):
+        add_event({"type":"watcher_finding","finding":result})
+        self.after(0,lambda:self._show_alert(result))
+
+    def _show_alert(self,result):
+        if hasattr(self,"watch_log") and self.watch_log.winfo_exists():self.watch_log.insert("end",f"[{result['status'].upper()}] {result['path']} — {result['reason']}\n")
+        messagebox.showwarning("DARKGUARD finding",f"{result['status'].upper()}\n{result['path']}\n{result['reason']}\n\nReview this file; heuristic results can be false positives.")
+
+    def _history(self):
+        self._header("Activity history", "Recent local scan and monitoring events.")
+        box=ctk.CTkTextbox(self.main,fg_color=PANEL,corner_radius=12);box.grid(row=1,column=0,sticky="nsew",pady=(82,0))
+        for event in read_events():box.insert("end",f"{event.get('timestamp','')}  |  {event.get('type','event')}\n{event}\n\n")
+        if not read_events():box.insert("end","No activity recorded yet.\n")
+
+    def on_close(self):
+        self.monitor.stop();self.destroy()
