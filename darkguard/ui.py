@@ -17,6 +17,9 @@ from .history import add_event, read_events
 from .monitor import FileMonitor
 from .quarantine import list_items, quarantine_file, restore_file, delete_item
 from .system_info import metrics, processes
+from .startup import entries as startup_entries, disabled_entries, disable_registry_entry, restore_registry_entry
+from .network import connections as network_connections
+from .security import signature_status, defender_status
 
 BG = "#101115"; PANEL = "#191B22"; PANEL2 = "#22252E"; RED = "#E23B45"; MUTED = "#9A9EAA"; GREEN = "#42C985"
 
@@ -44,7 +47,7 @@ class DarkGuardApp(ctk.CTk):
         ctk.CTkLabel(side, text="⬡  DARKGUARD", font=ctk.CTkFont(size=23, weight="bold"), text_color="white").pack(padx=20, pady=(28, 4), anchor="w")
         ctk.CTkLabel(side, text="ADVANCED PC SECURITY", font=ctk.CTkFont(size=10, weight="bold"), text_color=RED).pack(padx=22, pady=(0, 28), anchor="w")
         self.nav = {}
-        for name, glyph in [("Dashboard", "⌂"), ("Scanner", "⌕"), ("Quarantine", "▣"), ("Processes", "◉"), ("Real-time", "◌"), ("History", "≡")]:
+        for name, glyph in [("Dashboard", "⌂"), ("Scanner", "⌕"), ("Quarantine", "▣"), ("Processes", "◉"), ("Startup", "↗"), ("Network", "⇄"), ("System", "▥"), ("Security", "◆"), ("Real-time", "◌"), ("History", "≡")]:
             btn = ctk.CTkButton(side, text=f"  {glyph}   {name}", anchor="w", height=43, corner_radius=9,
                                 fg_color="transparent", hover_color=PANEL2, text_color="#D7D9E0",
                                 command=lambda n=name: self.show_page(n))
@@ -74,6 +77,10 @@ class DarkGuardApp(ctk.CTk):
         elif name == "Scanner": self._scanner()
         elif name == "Quarantine": self._quarantine()
         elif name == "Processes": self._processes()
+        elif name == "Startup": self._startup()
+        elif name == "Network": self._network()
+        elif name == "System": self._system_monitor()
+        elif name == "Security": self._security_center()
         elif name == "Real-time": self._realtime()
         elif name == "History": self._history()
 
@@ -427,6 +434,126 @@ class DarkGuardApp(ctk.CTk):
         except psutil.AccessDenied: messagebox.showerror(verb, "Windows denied this action.")
         except psutil.NoSuchProcess: self._load_processes()
         except psutil.Error as exc: messagebox.showerror(verb, str(exc))
+
+    def _table(self, parent, columns, labels, widths):
+        frame=ctk.CTkFrame(parent,fg_color=PANEL,corner_radius=12);frame.grid_columnconfigure(0,weight=1);frame.grid_rowconfigure(0,weight=1)
+        tree=ttk.Treeview(frame,columns=columns,show="headings",selectmode="browse")
+        for col in columns: tree.heading(col,text=labels[col]);tree.column(col,width=widths.get(col,130),minwidth=55,anchor="w")
+        tree.grid(row=0,column=0,sticky="nsew");scroll=ttk.Scrollbar(frame,orient="vertical",command=tree.yview);scroll.grid(row=0,column=1,sticky="ns");tree.configure(yscrollcommand=scroll.set)
+        return frame,tree
+
+    def _startup(self):
+        self._header("Startup Manager","Review programs launched with Windows • registry changes can be restored")
+        bar=ctk.CTkFrame(self.main,fg_color="transparent");bar.grid(row=1,column=0,sticky="ew",pady=(82,8))
+        ctk.CTkButton(bar,text="Refresh",command=self._load_startup).pack(side="left",padx=5)
+        ctk.CTkButton(bar,text="Disable selected registry entry",fg_color=RED,command=self._disable_startup).pack(side="left",padx=5)
+        ctk.CTkButton(bar,text="Restore backup",command=self._restore_startup).pack(side="left",padx=5)
+        frame,self.startup_tree=self._table(self.main,("name","kind","location","command"),{"name":"ENTRY","kind":"TYPE","location":"SOURCE","command":"COMMAND"},{"name":150,"kind":110,"location":220,"command":400})
+        frame.grid(row=2,column=0,sticky="nsew");self.main.grid_rowconfigure(2,weight=1);self._load_startup()
+
+    def _load_startup(self):
+        if not hasattr(self,"startup_tree") or not self.startup_tree.winfo_exists():return
+        self.startup_cache=startup_entries()
+        for item in self.startup_tree.get_children():self.startup_tree.delete(item)
+        for i,e in enumerate(self.startup_cache):self.startup_tree.insert("","end",iid=str(i),values=(e["name"],e["kind"],e["location"],e["command"]))
+
+    def _disable_startup(self):
+        sel=self.startup_tree.selection()
+        if not sel:return
+        entry=self.startup_cache[int(sel[0])]
+        if entry["kind"]!="Registry Run":messagebox.showinfo("Startup Manager","Only registry Run entries can currently be disabled.");return
+        if not messagebox.askyesno("Disable startup entry",f"Remove {entry[chr(34)+chr(110)+chr(97)+chr(109)+chr(101)+chr(34)]} from startup? DARKGUARD saves a local restore backup."):return
+        try:disable_registry_entry(entry);add_event({"type":"startup_disabled","name":entry["name"]});self._load_startup()
+        except Exception as exc:messagebox.showerror("Startup Manager",str(exc))
+
+    def _restore_startup(self):
+        backups=disabled_entries()
+        if not backups:messagebox.showinfo("Startup Manager","No saved startup backups.");return
+        prompt=tk.Toplevel(self);prompt.title("Restore startup item");prompt.geometry("500x160");prompt.configure(bg=BG)
+        choice=ctk.CTkOptionMenu(prompt,values=[str(i)+" — "+e["name"] for i,e in enumerate(backups)]);choice.pack(fill="x",padx=16,pady=16)
+        def restore():
+            try:i=int(choice.get().split(" ",1)[0]);restore_registry_entry(backups[i]);prompt.destroy();self._load_startup()
+            except Exception as exc:messagebox.showerror("Restore startup item",str(exc))
+        ctk.CTkButton(prompt,text="Restore",fg_color=RED,command=restore).pack(pady=8)
+
+    def _network(self):
+        self._header("Network Monitor","Inspect process-owned TCP/UDP endpoints • terminating a process closes all its connections")
+        bar=ctk.CTkFrame(self.main,fg_color="transparent");bar.grid(row=1,column=0,sticky="ew",pady=(82,8))
+        ctk.CTkButton(bar,text="Refresh",fg_color=RED,command=self._load_network).pack(side="left",padx=5)
+        ctk.CTkButton(bar,text="End selected process…",command=self._end_network_process).pack(side="left",padx=5)
+        frame,self.network_tree=self._table(self.main,("process","pid","local","remote","status"),{"process":"PROCESS","pid":"PID","local":"LOCAL","remote":"REMOTE","status":"STATE"},{"process":180,"pid":65,"local":180,"remote":220,"status":100})
+        frame.grid(row=2,column=0,sticky="nsew");self.main.grid_rowconfigure(2,weight=1);self._load_network()
+
+    def _load_network(self):
+        if not hasattr(self,"network_tree") or not self.network_tree.winfo_exists():return
+        self.network_cache=network_connections()
+        for item in self.network_tree.get_children():self.network_tree.delete(item)
+        for i,e in enumerate(self.network_cache):self.network_tree.insert("","end",iid=str(i),values=(e["process"],e["pid"],e["local"],e["remote"],e["status"]))
+        if not self.network_cache:self.network_tree.insert("","end",values=("No visible connections","","","",""))
+
+    def _end_network_process(self):
+        sel=self.network_tree.selection()
+        if not sel:return
+        e=self.network_cache[int(sel[0])];pid=e["pid"]
+        if not pid or pid in {0,4,os.getpid()}:messagebox.showwarning("Network Monitor","This PID is unavailable or protected.");return
+        if not messagebox.askyesno("End process",f"End {e[chr(112)+chr(114)+chr(111)+chr(99)+chr(101)+chr(115)+chr(115)]} (PID {pid})? This terminates the entire process."):return
+        try:psutil.Process(pid).terminate();add_event({"type":"network_process_terminated","pid":pid});self._load_network()
+        except psutil.Error as exc:messagebox.showerror("Network Monitor",str(exc))
+
+    def _system_monitor(self):
+        self._header("System Monitor","Live CPU, RAM, disk and network counters • temperatures depend on hardware sensor support")
+        cards=ctk.CTkFrame(self.main,fg_color="transparent");cards.grid(row=1,column=0,sticky="ew",pady=(82,12));cards.grid_columnconfigure((0,1,2,3),weight=1)
+        self.sys_cards=[]
+        for i,(name,note) in enumerate((("CPU","Processor load"),("RAM","Memory used"),("DISK","System drive"),("NETWORK","Sent / received MB"))):
+            card=self._card(cards,name,"—",note);card.grid(row=0,column=i,sticky="ew",padx=4);self.sys_cards.append(card)
+        panel=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=12);panel.grid(row=2,column=0,sticky="nsew");panel.grid_columnconfigure(0,weight=1);panel.grid_rowconfigure(0,weight=1)
+        self.sys_canvas=tk.Canvas(panel,bg=PANEL,highlightthickness=0,height=300);self.sys_canvas.grid(row=0,column=0,sticky="nsew",padx=8,pady=8)
+        self.sys_samples=[];self.main.grid_rowconfigure(2,weight=1);self._refresh_system_page()
+
+    def _refresh_system_page(self):
+        if not hasattr(self,"sys_canvas") or not self.sys_canvas.winfo_exists():return
+        try:
+            cpu=psutil.cpu_percent(interval=None);mem=psutil.virtual_memory().percent;disk=psutil.disk_usage(Path.home().anchor or "/").percent;net=psutil.net_io_counters()
+            vals=(f"{cpu:.0f}%",f"{mem:.0f}%",f"{disk:.0f}%",f"{net.bytes_sent/1048576:.0f} / {net.bytes_recv/1048576:.0f}")
+            for card,value in zip(self.sys_cards,vals):card.winfo_children()[1].configure(text=value)
+            self.sys_samples=(self.sys_samples+[(cpu,mem)])[-60:];self.sys_canvas.delete("all");w=max(self.sys_canvas.winfo_width(),400);h=max(self.sys_canvas.winfo_height(),180)
+            for v in (0,25,50,75,100):
+                y=h-20-v*(h-40)/100;self.sys_canvas.create_line(30,y,w-10,y,fill="#30343F");self.sys_canvas.create_text(22,y,text=str(v),fill=MUTED,anchor="e")
+            for k,color in ((0,RED),(1,GREEN)):
+                pts=[]
+                for i,sample in enumerate(self.sys_samples):pts.extend((30+i*(w-45)/59,h-20-sample[k]*(h-40)/100))
+                if len(pts)>3:self.sys_canvas.create_line(*pts,fill=color,width=2,smooth=True)
+            self.sys_canvas.create_text(45,12,text="CPU",fill=RED,anchor="w");self.sys_canvas.create_text(100,12,text="RAM",fill=GREEN,anchor="w")
+        except Exception:pass
+        self.after(1500,self._refresh_system_page)
+
+    def _security_center(self):
+        self._header("Security Center","Microsoft Defender health and Windows Authenticode signature inspection")
+        panel=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=12);panel.grid(row=1,column=0,sticky="ew",pady=(82,12));panel.grid_columnconfigure(0,weight=1)
+        self.defender_label=ctk.CTkLabel(panel,text="Checking Defender…",text_color=MUTED,justify="left",anchor="w");self.defender_label.grid(row=0,column=0,sticky="ew",padx=16,pady=12)
+        ctk.CTkButton(panel,text="Refresh Defender status",command=self._load_defender_status).grid(row=1,column=0,sticky="w",padx=16,pady=(0,12))
+        row=ctk.CTkFrame(self.main,fg_color="transparent");row.grid(row=2,column=0,sticky="ew");row.grid_columnconfigure(0,weight=1)
+        self.signature_path=ctk.CTkEntry(row,placeholder_text="Executable or DLL path");self.signature_path.grid(row=0,column=0,sticky="ew",padx=5)
+        ctk.CTkButton(row,text="Browse",command=self._choose_signature_file).grid(row=0,column=1,padx=5);ctk.CTkButton(row,text="Inspect",fg_color=RED,command=self._inspect_signature).grid(row=0,column=2,padx=5)
+        self.signature_result=ctk.CTkTextbox(self.main,fg_color=PANEL,height=160);self.signature_result.grid(row=3,column=0,sticky="ew",pady=10);self._load_defender_status()
+
+    def _load_defender_status(self):
+        if not hasattr(self,"defender_label") or not self.defender_label.winfo_exists():return
+        d=defender_status()
+        if d.get("available"):text=f"Microsoft Defender\\nAntivirus enabled: {d.get(chr(65)+chr(110)+chr(116)+chr(105)+chr(118)+chr(105)+chr(114)+chr(117)+chr(115)+chr(69)+chr(110)+chr(97)+chr(98)+chr(108)+chr(101)+chr(100))}\\nReal-time protection: {d.get(chr(82)+chr(101)+chr(97)+chr(108)+chr(84)+chr(105)+chr(109)+chr(101)+chr(80)+chr(114)+chr(111)+chr(116)+chr(101)+chr(99)+chr(116)+chr(105)+chr(111)+chr(110)+chr(69)+chr(110)+chr(97)+chr(98)+chr(108)+chr(101)+chr(100))}\\nService enabled: {d.get(chr(65)+chr(77)+chr(83)+chr(101)+chr(114)+chr(118)+chr(105)+chr(99)+chr(101)+chr(69)+chr(110)+chr(97)+chr(98)+chr(108)+chr(101)+chr(100))}\\nSignatures: {d.get(chr(65)+chr(110)+chr(116)+chr(105)+chr(118)+chr(105)+chr(114)+chr(117)+chr(115)+chr(83)+chr(105)+chr(103)+chr(110)+chr(97)+chr(116)+chr(117)+chr(114)+chr(101)+chr(76)+chr(97)+chr(115)+chr(116)+chr(85)+chr(112)+chr(100)+chr(97)+chr(116)+chr(101)+chr(100))}";
+        else:text="Microsoft Defender status unavailable: "+d.get("message","Unknown")
+        self.defender_label.configure(text=text,text_color=GREEN if d.get("available") and d.get("RealTimeProtectionEnabled") else RED)
+
+    def _choose_signature_file(self):
+        p=filedialog.askopenfilename(title="Choose executable or DLL")
+        if p:self.signature_path.delete(0,"end");self.signature_path.insert(0,p)
+
+    def _inspect_signature(self):
+        p=self.signature_path.get().strip()
+        if not p or not Path(p).is_file():messagebox.showinfo("Signature inspection","Choose an existing file.");return
+        result=signature_status(p);self.signature_result.delete("1.0","end")
+        self.signature_result.insert("end",f"File: {p}\\nStatus: {result[chr(115)+chr(116)+chr(97)+chr(116)+chr(117)+chr(115)]}\\nSigner: {result[chr(115)+chr(105)+chr(103)+chr(110)+chr(101)+chr(114)] or chr(78)+chr(111)+chr(116)+chr(32)+chr(97)+chr(118)+chr(97)+chr(105)+chr(108)+chr(97)+chr(98)+chr(108)+chr(101)}\\nDetails: {result[chr(109)+chr(101)+chr(115)+chr(115)+chr(97)+chr(103)+chr(101)]}\\n\\nUnsigned does not automatically mean malware; a valid signature does not guarantee safety.")
+        add_event({"type":"signature_inspection","path":p,"status":result["status"],"signer":result["signer"]})
 
     def _realtime(self):
         self._header("Real-time watcher", "Experimental folder watcher — notifications only, not on-access protection.")
