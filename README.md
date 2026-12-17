@@ -62,14 +62,13 @@ This release provides the first usable version of DARKGUARD's local scanning, qu
 
 ## Download and install
 
-1. Open [DARKGUARD GitHub Actions](https://github.com/DMacYT/DARKGUARD/actions/workflows/build.yml).
-2. Select the latest **successful** Windows build from the `main` branch.
-3. Download the `DARKGUARD-Windows` artifact from the run's **Artifacts** section.
-4. Extract the downloaded ZIP.
-5. Run `DARKGUARD-Setup-0.1.0.exe` if the installer is included, or use the packaged application.
-6. Approve the Windows UAC prompt when launching DARKGUARD if you want to continue with administrator privileges.
+1. Open the [DARKGUARD Releases](https://github.com/DMacYT/DARKGUARD/releases) page.
+2. Select the latest release.
+3. Under **Assets**, download the Windows installer: `DARKGUARD-Setup-0.1.0.exe`.
+4. Run the installer and follow the setup instructions.
+5. Launch DARKGUARD and approve the Windows UAC prompt to start with administrator privileges.
 
-Actions artifacts are temporary CI downloads and may expire. For a permanent packaged release, check the [GitHub Releases](https://github.com/DMacYT/DARKGUARD/releases) page. A build artifact is not the same as a published GitHub Release.
+**Note:** Download the installer from the release's **Assets** section. GitHub Actions is used for automated builds and testing; it is not the user-facing release download page.
 
 ## Run from source
 
