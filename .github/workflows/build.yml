@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: darkguard-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     name: Cross-platform tests
