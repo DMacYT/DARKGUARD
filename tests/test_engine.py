@@ -17,6 +17,15 @@ def test_eicar_signature_is_detected_after_first_megabyte(tmp_path: Path):
     assert inspect_file(sample)["status"] == "threat"
 
 
+def test_eicar_signature_split_across_read_chunks_is_detected(tmp_path: Path, monkeypatch):
+    from darkguard import engine
+
+    sample = tmp_path / "split-eicar.bin"
+    sample.write_bytes(b"A" * 31 + EICAR_MARKER + b"B" * 20)
+    monkeypatch.setattr(engine, "_hash_and_check_eicar", lambda path: engine._hash_and_check_eicar(path, chunk_size=32))
+    assert inspect_file(sample)["status"] == "threat"
+
+
 def test_normal_text_is_not_flagged(tmp_path: Path):
     sample = tmp_path / "notes.txt"
     sample.write_text("This is an ordinary note.", encoding="utf-8")
@@ -35,7 +44,6 @@ def test_sha256_is_stable(tmp_path: Path):
     sample = tmp_path / "data.bin"
     sample.write_bytes(b"darkguard")
     assert len(sha256_file(sample)) == 64
-
 
 
 def test_missing_file_returns_error_instead_of_crashing(tmp_path: Path):
