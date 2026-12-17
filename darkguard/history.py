@@ -13,14 +13,22 @@ def add_event(event: dict) -> None:
     ROOT.mkdir(parents=True, exist_ok=True)
     record = {"timestamp": datetime.now(timezone.utc).isoformat(), **event}
     with LOG.open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+        stream.write(json.dumps(record, ensure_ascii=False) + "\\n")
 
 
 def read_events(limit: int = 200) -> list[dict]:
-    if not LOG.exists():
+    if limit <= 0 or not LOG.exists():
         return []
     try:
         lines = LOG.read_text(encoding="utf-8").splitlines()[-limit:]
-        return [json.loads(line) for line in reversed(lines)]
-    except (OSError, json.JSONDecodeError):
+    except OSError:
         return []
+    events = []
+    for line in reversed(lines):
+        try:
+            record = json.loads(line)
+            if isinstance(record, dict):
+                events.append(record)
+        except json.JSONDecodeError:
+            continue
+    return events
