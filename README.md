@@ -149,3 +149,12 @@ Bug reports and feature suggestions are welcome through [GitHub Issues](https://
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+## Administrator permissions and threat handling
+
+On Windows, DARKGUARD requests administrator access at startup through the standard UAC prompt. The app does not silently elevate itself.
+
+When a scan reports a **confirmed threat** under the signatures currently implemented, DARKGUARD asks before moving the affected file into quarantine. Files marked only **suspicious** are never automatically quarantined. Quarantine isolates files and allows review; permanent deletion remains a separate, explicit action from the Quarantine page.
+
+Important: the current detection engine is an early MVP with a built-in EICAR test signature and basic heuristics. It cannot reliably identify arbitrary malware or decide whether installed software or running processes are malicious. A clean scan is not proof that a PC is safe. Keep Microsoft Defender enabled.
