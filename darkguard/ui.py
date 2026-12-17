@@ -45,7 +45,7 @@ class DarkGuardApp(ctk.CTk):
                                 fg_color="transparent", hover_color=PANEL2, text_color="#D7D9E0",
                                 command=lambda n=name: self.show_page(n))
             btn.pack(fill="x", padx=12, pady=3); self.nav[name] = btn
-        ctk.CTkLabel(side, text="DEVELOPMENT BUILD  •  v0.1.0", text_color=MUTED, font=ctk.CTkFont(size=10)).pack(side="bottom", padx=14, pady=18)
+        ctk.CTkLabel(side, text="FIRST RELEASE  •  v0.1.0", text_color=MUTED, font=ctk.CTkFont(size=10)).pack(side="bottom", padx=14, pady=18)
         self.main = ctk.CTkFrame(self, fg_color=BG, corner_radius=0); self.main.grid(row=0, column=1, sticky="nsew", padx=28, pady=24)
         self.main.grid_columnconfigure(0, weight=1); self.main.grid_rowconfigure(1, weight=1)
 
