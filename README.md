@@ -56,6 +56,26 @@ This release provides the first usable version of DARKGUARD's local scanning, qu
 - Red highlighting means **REVIEW**: a limited heuristic noticed an unusual executable location or double extension. It is not a malware verdict and can produce false positives.
 - NVIDIA GPU telemetry is best-effort: total GPU utilization and per-process VRAM are shown only when a compatible `nvidia-smi` installation exposes them. Per-process GPU utilization is not claimed.
 
+### Startup Manager
+- Lists Windows registry Run/RunOnce entries and per-user/all-users Startup folder items.
+- Registry Run entries can be disabled after confirmation; DARKGUARD stores a local backup and offers restoration.
+- Startup folder shortcuts are currently inspection-only. Scheduled tasks and services are not modified.
+
+### Network Monitor
+- Lists visible TCP/UDP endpoints, local and remote addresses, connection states, owning process and PID.
+- Optional process termination requires confirmation and ends the entire process, not only the selected connection.
+- Connection visibility depends on Windows permissions and process access.
+
+### System Monitor
+- Live CPU, RAM, system-drive usage, and cumulative network byte counters.
+- Rolling CPU/RAM history chart.
+- Temperature sensors are not yet exposed reliably on all Windows hardware and are not presented as fabricated values.
+
+### Security Center
+- Reads Microsoft Defender antivirus, service, real-time protection and signature-update status where the Windows PowerShell Defender module is available.
+- Inspects Authenticode signatures for a user-selected executable or DLL without executing the file.
+- An unsigned file is not automatically malicious; a valid signature does not guarantee safety.
+
 ### Activity history
 - Local event history for scans and response actions.
 - Search and filter recorded activity.
@@ -117,7 +137,7 @@ Use the official, harmless [EICAR anti-malware test file](https://www.eicar.org/
 - Permanent deletion is a separate manual action from the Quarantine page.
 - DARKGUARD does not ship its own comprehensive malware database, cloud reputation service, kernel driver, boot-time scan, or complete real-time protection. Defender updates and its own protection settings are managed by Windows.
 - The folder watcher is experimental and is not a security boundary.
-- Process information is read-only.
+- Process inspection includes confirmed end/suspend/resume actions; core Windows process protections are conservative and cannot guarantee that every critical process is blocked.
 - The application has not undergone an independent security audit or antivirus certification.
 
 Keep Microsoft Defender real-time protection and Windows Firewall enabled. Do not run unknown files simply because DARKGUARD reports no findings.
@@ -145,6 +165,9 @@ GitHub Actions runs automated tests and builds the Windows application and Inno 
 | `darkguard/history.py` | Local activity history |
 | `darkguard/monitor.py` | Experimental folder watcher |
 | `darkguard/system_info.py` | System metrics and process information |
+| `darkguard/startup.py` | Startup inventory and reversible registry Run changes |
+| `darkguard/network.py` | Per-process network connection inventory |
+| `darkguard/security.py` | Defender health and Authenticode signature checks |
 | `darkguard/ui.py` | Desktop interface |
 | `tests/` | Automated tests |
 | `installer/DARKGUARD.iss` | Windows installer definition |
