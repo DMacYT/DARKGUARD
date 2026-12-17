@@ -59,7 +59,7 @@ This release provides the first usable version of DARKGUARD's local scanning, qu
 ### Startup Manager
 - Lists Windows registry Run/RunOnce entries and per-user/all-users Startup folder items.
 - Registry Run entries can be disabled after confirmation; DARKGUARD stores a local backup and offers restoration.
-- Startup folder shortcuts are currently inspection-only. Scheduled tasks and services are not modified.
+- Startup folder shortcuts are currently inspection-only. The Autoruns Manager also inventories enabled scheduled tasks and automatic services; it does not disable tasks, services, or drivers.
 
 ### Network Monitor
 - Lists visible TCP/UDP endpoints, local and remote addresses, connection states, owning process and PID.
@@ -83,7 +83,7 @@ This release provides the first usable version of DARKGUARD's local scanning, qu
 ### Experimental folder watcher
 - Optional monitoring for file creation, modification, and move events in a selected folder.
 - Uses the Watchdog library.
-- Experimental notifications only: it is not on-access protection and may miss events.
+- Best-effort notifications only: it waits for common file writes to settle and uses local rules; changed executable files also receive a best-effort Microsoft Defender custom scan.\n- It is not a kernel filesystem filter, cannot guarantee that every write is observed, and does not replace Defender real-time protection.
 
 ## Download and install
 
@@ -167,7 +167,7 @@ GitHub Actions runs automated tests and builds the Windows application and Inno 
 | `darkguard/system_info.py` | System metrics and process information |
 | `darkguard/startup.py` | Startup inventory and reversible registry Run changes |
 | `darkguard/network.py` | Per-process network connection inventory |
-| `darkguard/security.py` | Defender health and Authenticode signature checks |
+| `darkguard/security.py` | Defender health and Authenticode signature checks |\n| `darkguard/advanced_tools.py` | Read-only scheduled task, service, browser extension, USB and firewall inventories |\n| `darkguard/file_tools.py` | Large-file and SHA-256 duplicate analysis |
 | `darkguard/ui.py` | Desktop interface |
 | `tests/` | Automated tests |
 | `installer/DARKGUARD.iss` | Windows installer definition |
