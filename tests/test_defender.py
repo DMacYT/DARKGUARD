@@ -32,7 +32,7 @@ def test_defender_custom_scan_uses_no_remediation(tmp_path, monkeypatch):
     assert "-DisableRemediation" in captured["command"]
     assert captured["command"][-1] == "-DisableRemediation"
     assert str(target.resolve()) in captured["command"]
-    assert captured["kwargs"]["shell"] is False if "shell" in captured["kwargs"] else True
+    assert captured["kwargs"]["check"] is False
 
 
 def test_defender_exit_code_two_requires_review(tmp_path, monkeypatch):
@@ -40,7 +40,7 @@ def test_defender_exit_code_two_requires_review(tmp_path, monkeypatch):
     target.write_bytes(b"sample")
     scanner = tmp_path / "MpCmdRun.exe"
     scanner.write_text("placeholder", encoding="utf-8")
-    monkeypatch.setattr(defender.os, "name", "nt")
+    monkeypatch.setattr(defender, "_is_windows", lambda: True)
     monkeypatch.setattr(defender, "find_mpcmdrun", lambda: scanner)
     monkeypatch.setattr(
         defender.subprocess,
