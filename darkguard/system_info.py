@@ -63,6 +63,8 @@ def _process_risk(exe: str) -> tuple[str, str]:
 
 def processes(limit: int | None = None) -> list[dict]:
     rows = []
+    cpu_count = max(1, psutil.cpu_count() or 1)
+    overall_cpu = psutil.cpu_percent(interval=0.1)
     gpu_total, gpu_memory = _gpu_process_memory()
     attrs = ["pid", "name", "username", "cpu_percent", "memory_info",
              "memory_percent", "exe", "status", "num_threads", "create_time"]
@@ -74,7 +76,7 @@ def processes(limit: int | None = None) -> list[dict]:
             risk, reason = _process_risk(exe)
             rows.append({
                 "pid": info.get("pid"), "name": info.get("name") or "Unknown",
-                "user": info.get("username") or "—", "cpu": float(info.get("cpu_percent") or 0),
+                "user": info.get("username") or "—", "cpu": (max(0.0, 100.0 - overall_cpu) if info.get("pid") == 0 or (info.get("name") or "").casefold() == "system idle process" else min(100.0, max(0.0, float(info.get("cpu_percent") or 0) / cpu_count))),
                 "memory": memory.rss if memory else 0,
                 "memory_percent": float(info.get("memory_percent") or 0),
                 "gpu_memory": gpu_memory.get(info.get("pid"), 0), "gpu_total": gpu_total,
