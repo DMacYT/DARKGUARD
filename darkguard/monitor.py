@@ -86,7 +86,7 @@ class _Handler(FileSystemEventHandler):
         with self._lock:
             self._last_seen.clear()
             self._changes.clear()
-            self._last_burst_alert = 0.0
+            self._last_burst_alert = float("-inf")
 
 
 class FileMonitor:
