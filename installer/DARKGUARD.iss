@@ -30,7 +30,8 @@ ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=admin
 CloseApplications=force
 RestartApplications=no
-VersionInfoVersion={#AppVersion}
+VersionInfoVersion=0.1.0.0
+VersionInfoProductVersion={#AppVersion}
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription=DARKGUARD Windows Security
 VersionInfoProductName=DARKGUARD
@@ -40,9 +41,9 @@ SetupLogging=yes
 Name: "russian"; MessagesFile: "compiler:Languages\\Russian.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
-Name: "startmenuicon"; Description: "Create a Start menu shortcut"; GroupDescription: "Additional shortcuts:"; Flags: checkedonce
-Name: "launch"; Description: "Launch DARKGUARD after setup"; GroupDescription: "Other options:"; Flags: unchecked
+Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные ярлыки:"; Flags: unchecked
+Name: "startmenuicon"; Description: "Создать ярлык в меню Пуск"; GroupDescription: "Дополнительные ярлыки:"; Flags: checkedonce
+Name: "launch"; Description: "Запустить DARKGUARD после установки"; GroupDescription: "Дополнительные параметры:"; Flags: unchecked
 
 [Files]
 Source: "..\dist\DARKGUARD\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -52,7 +53,7 @@ Name: "{group}\DARKGUARD"; Filename: "{app}\{#AppExeName}"; Tasks: startmenuicon
 Name: "{autodesktop}\DARKGUARD"; Filename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExeName}"; Description: "Launch DARKGUARD"; Flags: postinstall nowait skipifsilent; Tasks: launch
+Filename: "{app}\{#AppExeName}"; Description: "Запустить DARKGUARD"; Flags: postinstall nowait skipifsilent; Tasks: launch
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\_internal"
