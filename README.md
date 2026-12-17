@@ -1,29 +1,30 @@
 # DARKGUARD
 
-**Advanced PC Security — Windows 10/11**
+**Advanced PC Security for Windows 10/11**
 
-DARKGUARD is an extensible desktop security project. This first development build provides a local file scanner, explicit quarantine actions, a scan history, and a basic process viewer.
+DARKGUARD is an experimental desktop security project focused on local file inspection and user-controlled response actions.
 
-> Development status: early MVP. It is not a replacement for Microsoft Defender or a certified antivirus. Keep Windows Security enabled. Detection is currently limited to the included EICAR test signature and conservative file heuristics; no cloud reputation or kernel-level protection is implemented.
+> **Development build:** DARKGUARD is an early MVP, not a certified antivirus and not a replacement for Microsoft Defender. Keep Windows Security and Windows Firewall enabled. A clean scan does not prove that a device is malware-free.
 
-## Features
+## Current features
 
-- Quick, full, and user-selected folder scans.
-- SHA-256 calculation and EICAR test-file detection.
-- Conservative heuristics for suspicious double extensions and executable files in temporary/download locations.
-- Explicit quarantine: nothing is automatically deleted or moved without user confirmation.
-- Quarantine restore and permanent deletion from the quarantine screen.
-- JSONL scan history.
-- Process list using psutil.
-- Optional file-creation monitoring using watchdog (experimental; not a substitute for on-access antivirus filtering).
-- Dark graphite / crimson interface.
+- Quick scan of the current user's home directory.
+- Full user scan of existing Desktop, Downloads, and Documents folders.
+- Custom folder scan.
+- SHA-256 hashing and streaming EICAR test-signature detection.
+- Conservative heuristics for executable files disguised with common document/image extensions and executables in temporary folders.
+- Explicit, user-confirmed quarantine, restore, and permanent deletion.
+- Local JSONL activity history.
+- Read-only process list with CPU and memory information.
+- Optional folder watcher based on watchdog. It sends notifications for newly created or moved files; it is experimental and is **not** real-time on-access protection.
+- Dark graphite and crimson interface.
 
 ## Requirements
 
 - Windows 10 or Windows 11
-- Python 3.11+
+- Python 3.11 or newer
 
-## Windows installer\n\nThe repository includes an Inno Setup installer. The Windows GitHub Actions workflow builds `DARKGUARD-Setup-0.1.0.exe` after tests pass. The wizard lets you choose the destination directory (including another drive), creates the `DARKGUARD` folder automatically, and offers optional Desktop / Start menu shortcuts and post-install launch. The installer and application use the DARKGUARD shield branding.\n\n## Run from source
+## Run from source
 
 ```powershell
 py -m venv .venv
@@ -32,30 +33,42 @@ python -m pip install -r requirements.txt
 python main.py
 ```
 
-If PowerShell blocks activation, run `.venv\Scripts\python.exe -m pip install -r requirements.txt` and `.venv\Scripts\python.exe main.py`.
+If PowerShell blocks activation:
 
-## EICAR test
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
+```
 
-Use the official EICAR anti-malware test file from eicar.org to verify detection. It is a harmless industry-standard test string, not malware. Do not use real malware for testing.
+## Windows installer
 
-## Safety notes
+The Inno Setup script is in `installer/DARKGUARD.iss`. The GitHub Actions workflow builds a portable application folder and a Windows installer after the test job succeeds. The installer lets you choose a destination directory (including another drive), creates the application folder, and offers optional Desktop and Start menu shortcuts.
 
-- Scan results are advisory. A heuristic hit is not proof of malware.
-- Quarantine is user-initiated and stores files under `%LOCALAPPDATA%\\DARKGUARD\\Quarantine` with a metadata record.
+Open **Actions → Build DARKGUARD** to see the latest build and download the `DARKGUARD-Windows` artifact when a run succeeds.
+
+## Safe testing
+
+Use the harmless EICAR anti-malware test file from [eicar.org](https://www.eicar.org/) to verify signature detection. Do not download or execute real malware for testing.
+
+## Safety and limitations
+
+- Findings marked suspicious are heuristic warnings, not confirmed malware verdicts.
+- Files are not automatically quarantined or deleted.
+- Quarantine data is stored locally under `%LOCALAPPDATA%\DARKGUARD\Quarantine`.
 - Restore only files you trust.
-- Real-time monitoring is an experimental user-mode watcher and can miss activity; it does not intercept file access.
-- Keep Microsoft Defender real-time protection and Windows Firewall enabled.
+- The folder watcher can miss activity and does not intercept file access.
+- No kernel driver, boot-time protection, cloud reputation service, or automatic signature-update service is implemented yet.
 
 ## Project layout
 
-- `darkguard/engine.py` — scanner and detection rules
-- `darkguard/quarantine.py` — quarantine / restore / delete
-- `darkguard/history.py` — local scan history
-- `darkguard/monitor.py` — optional filesystem watcher
-- `darkguard/system_info.py` — process and system metrics
+- `darkguard/engine.py` — file inspection and detection rules
+- `darkguard/quarantine.py` — quarantine, restore, and delete operations
+- `darkguard/history.py` — local activity history
+- `darkguard/monitor.py` — experimental folder watcher
+- `darkguard/system_info.py` — system metrics and process information
 - `darkguard/ui.py` — desktop interface
-- `tests/` — unit tests
+- `tests/` — automated tests
 
 ## License
 
-MIT. See `LICENSE`.
+MIT. See [LICENSE](LICENSE).
