@@ -23,7 +23,7 @@ DARKGUARD is an extensible desktop security project. This first development buil
 - Windows 10 or Windows 11
 - Python 3.11+
 
-## Run from source
+## Windows installer\n\nThe repository includes an Inno Setup installer. The Windows GitHub Actions workflow builds `DARKGUARD-Setup-0.1.0.exe` after tests pass. The wizard lets you choose the destination directory (including another drive), creates the `DARKGUARD` folder automatically, and offers optional Desktop / Start menu shortcuts and post-install launch. The installer and application use the DARKGUARD shield branding.\n\n## Run from source
 
 ```powershell
 py -m venv .venv
