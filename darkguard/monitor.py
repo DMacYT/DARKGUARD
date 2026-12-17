@@ -19,6 +19,9 @@ class _Handler(FileSystemEventHandler):
     def on_created(self, event):
         if not event.is_directory:
             self._check(event.src_path)
+    def on_modified(self, event):
+        if not event.is_directory:
+            self._check(event.src_path)
     def on_moved(self, event):
         if not event.is_directory:
             self._check(event.dest_path)
