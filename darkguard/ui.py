@@ -892,33 +892,77 @@ class DarkGuardApp(ctk.CTk):
 
     def _history(self):
         self._header("Activity history", "Local scan and monitoring events. Stored on this PC.")
-        self.history_filter=ctk.CTkEntry(self.main,placeholder_text="Filter by event type or text…",height=38)
-        self.history_filter.grid(row=1,column=0,sticky="ew",pady=(82,8))
-        box=ctk.CTkTextbox(self.main,fg_color=PANEL,corner_radius=12)
-        box.grid(row=2,column=0,sticky="nsew",pady=(0,10))
-        controls=ctk.CTkFrame(self.main,fg_color="transparent")
-        controls.grid(row=3,column=0,sticky="ew")
-        ctk.CTkButton(controls,text="Refresh history",fg_color=RED,command=lambda:self._load_history(box)).pack(side="left")
-        self.history_count=ctk.CTkLabel(controls,text="",text_color=MUTED)
-        self.history_count.pack(side="left",padx=14)
-        self.history_filter.bind("<KeyRelease>",lambda event:self._render_history(box))
+        self.history_filter = ctk.CTkEntry(self.main, placeholder_text="Filter by event type or text…", height=38)
+        self.history_filter.grid(row=1, column=0, sticky="ew", pady=(82, 8))
+        box = ctk.CTkTextbox(self.main, fg_color=PANEL, corner_radius=12)
+        box.grid(row=2, column=0, sticky="nsew", pady=(0, 10))
+        controls = ctk.CTkFrame(self.main, fg_color="transparent")
+        controls.grid(row=3, column=0, sticky="ew")
+        ctk.CTkButton(controls, text="Refresh history", fg_color=RED,
+                      command=lambda: self._load_history(box)).pack(side="left")
+        self.history_count = ctk.CTkLabel(controls, text="Loading…", text_color=MUTED)
+        self.history_count.pack(side="left", padx=14)
+        self.history_events = []
+        self._history_box = box
+        self._history_page_token = getattr(self, "_history_page_token", 0) + 1
+        self._history_filter_after = None
+        self.history_filter.bind("<KeyRelease>", self._schedule_history_filter)
         self._load_history(box)
 
-    def _load_history(self,box):
-        if not box.winfo_exists():return
-        self.history_events=read_events(limit=500)
-        self._render_history(box)
+    def _schedule_history_filter(self, _event=None):
+        pending = getattr(self, "_history_filter_after", None)
+        if pending:
+            try:
+                self.after_cancel(pending)
+            except Exception:
+                pass
+        self._history_filter_after = self.after(180, self._render_history)
 
-    def _render_history(self,box):
-        if not box.winfo_exists():return
-        query=self.history_filter.get().strip().casefold() if hasattr(self,"history_filter") else ""
-        events=getattr(self,"history_events",[])
-        filtered=[event for event in events if query in str(event).casefold()]
-        box.delete("1.0","end")
+    def _load_history(self, box):
+        if not box.winfo_exists():
+            return
+        self._history_page_token = getattr(self, "_history_page_token", 0) + 1
+        token = self._history_page_token
+        self.history_count.configure(text="Loading history…")
+
+        def worker():
+            try:
+                events = read_events(limit=300, max_bytes=2_000_000)
+                error = None
+            except Exception as exc:
+                events = []
+                error = str(exc)
+
+            def finish():
+                if token != getattr(self, "_history_page_token", None):
+                    return
+                if not box.winfo_exists():
+                    return
+                self.history_events = events
+                self.history_count.configure(text="History unavailable" if error else f"{len(events)} recent events")
+                self._render_history()
+
+            try:
+                self.after(0, finish)
+            except RuntimeError:
+                pass
+
+        threading.Thread(target=worker, name="DARKGUARD-HistoryLoad", daemon=True).start()
+
+    def _render_history(self):
+        box = getattr(self, "_history_box", None)
+        if box is None or not box.winfo_exists():
+            return
+        query = self.history_filter.get().strip().casefold() if hasattr(self, "history_filter") else ""
+        events = getattr(self, "history_events", [])
+        filtered = [event for event in events if query in str(event).casefold()]
+        lines = []
         for event in filtered:
-            box.insert("end",f"{event.get('timestamp','')}  |  {event.get('type','event')}\\n{event}\\n\\n")
-        if not filtered:box.insert("end","No matching activity events.\\n")
-        if hasattr(self,"history_count") and self.history_count.winfo_exists():
+            lines.append(f"{event.get('timestamp', '')}  |  {event.get('type', 'event')}\n{event}\n")
+        content = "\n".join(lines) if lines else "No matching activity events.\n"
+        box.delete("1.0", "end")
+        box.insert("1.0", content)
+        if hasattr(self, "history_count") and self.history_count.winfo_exists():
             self.history_count.configure(text=f"{len(filtered)} / {len(events)} events")
 
     def on_close(self):
