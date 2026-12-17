@@ -9,6 +9,7 @@ import customtkinter as ctk
 
 from .branding import apply_window_icon
 from .engine import scan_path
+from .defender import scan_with_defender
 from .history import add_event, read_events
 from .monitor import FileMonitor
 from .quarantine import list_items, quarantine_file, restore_file, delete_item
@@ -135,6 +136,7 @@ class DarkGuardApp(ctk.CTk):
         def worker():
             try:
                 findings=[]
+                defender_results=[]
                 files_checked=0
                 for path in targets:
                     offset=files_checked
@@ -145,8 +147,10 @@ class DarkGuardApp(ctk.CTk):
                         self.after(0,lambda c=total,p=current:self._scan_progress(c,p))
                     findings.extend(scan_path(path,progress))
                     files_checked += target_count[0]
-                add_event({"type":"scan","targets":[str(p) for p in targets],"findings":findings,"finding_count":len(findings),"files_checked":files_checked})
-                self.after(0,lambda:self._scan_done(findings,files_checked))
+                    self.after(0,lambda p=path:self._set_scan_status(f"Microsoft Defender scanning: {p}"))
+                    defender_results.append(scan_with_defender(path))
+                add_event({"type":"scan","targets":[str(p) for p in targets],"findings":findings,"finding_count":len(findings),"files_checked":files_checked,"defender":defender_results})
+                self.after(0,lambda:self._scan_done(findings,files_checked,defender_results))
             except Exception as exc:
                 self.after(0,lambda error=str(exc):self._scan_failed(error))
         threading.Thread(target=worker,daemon=True).start()
@@ -158,18 +162,29 @@ class DarkGuardApp(ctk.CTk):
         if hasattr(self,"scan_results") and self.scan_results.winfo_exists(): self.scan_results.insert("end",f"Scan error: {error}\\n")
         messagebox.showerror("Scan failed",error)
 
+    def _set_scan_status(self,text):
+        if hasattr(self,"scan_status") and self.scan_status.winfo_exists():
+            self.scan_status.configure(text=text)
+
     def _scan_progress(self,count,path):
         if hasattr(self,"scan_status") and self.scan_status.winfo_exists(): self.scan_status.configure(text=f"Scanned {count} file(s) • {Path(path).name}")
 
-    def _scan_done(self,findings,files_checked=0):
+    def _scan_done(self,findings,files_checked=0,defender_results=None):
         self.scan_running = False
         if hasattr(self,"scan_progress") and self.scan_progress.winfo_exists():
             self.scan_progress.stop()
             self.scan_progress.set(1)
         if not hasattr(self,"scan_results") or not self.scan_results.winfo_exists(): return
         self.scan_status.configure(text=f"Scan complete • {files_checked} file(s) checked • {len(findings)} finding(s)")
-        self.scan_results.insert("end",f"Files checked: {files_checked} | Findings: {len(findings)}\n\n")
-        if not findings:self.scan_results.insert("end","No included detection rules matched. This does not prove the system is malware-free.\n")
+        self.scan_results.insert("end",f"Files checked by local rules: {files_checked} | Local findings: {len(findings)}\n\n")
+        self.scan_results.insert("end","MICROSOFT DEFENDER RESULTS\n")
+        for result in defender_results or []:
+            self.scan_results.insert("end",f"[{result['status'].upper()}] {result['target']}\n{result['output']}\n\n")
+        if not defender_results or all(x["status"] == "unavailable" for x in defender_results):
+            self.scan_results.insert("end","Microsoft Defender was unavailable. Only DARKGUARD's limited local rules ran.\n\n")
+        elif any(x["status"] in {"review", "error"} for x in defender_results):
+            self.scan_results.insert("end","IMPORTANT: Defender reported a possible detection or scan error. Open Windows Security > Protection history and review the Defender result.\n\n")
+        if not findings:self.scan_results.insert("end","No DARKGUARD local rules matched. This does not prove the system is malware-free.\n")
         for item in findings:self.scan_results.insert("end",f"[{item['status'].upper()}] {item['path']}\nReason: {item['reason']}\nSHA-256: {item['sha256']}\n\n")
 
         confirmed = [item for item in findings if item.get("status") == "threat"]
