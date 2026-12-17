@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import threading
+import os
+import subprocess
+import psutil
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from pathlib import Path
@@ -251,6 +254,7 @@ class DarkGuardApp(ctk.CTk):
         ctk.CTkButton(prompt,text="Restore",fg_color=RED,command=restore).pack(pady=10)
 
     def _processes(self):
+        self.main.grid_rowconfigure(2, weight=1)
         self._header("Process Explorer", "Live process table • inspect details • safely stop or suspend user processes")
         toolbar = ctk.CTkFrame(self.main, fg_color="transparent")
         toolbar.grid(row=1, column=0, sticky="ew", pady=(82, 8))
