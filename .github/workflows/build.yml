@@ -58,7 +58,7 @@ jobs:
         run: python tools/generate_brand_assets.py
 
       - name: Build DARKGUARD application
-        run: pyinstaller --noconfirm --clean --windowed --onedir --name DARKGUARD --icon assets/darkguard.ico --add-data "assets;assets" --collect-all customtkinter main.py
+        run: pyinstaller --noconfirm --clean --windowed --onedir --uac-admin --name DARKGUARD --icon assets/darkguard.ico --add-data "assets;assets" --collect-all customtkinter main.py
 
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
