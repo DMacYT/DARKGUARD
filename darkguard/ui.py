@@ -206,15 +206,40 @@ class DarkGuardApp(ctk.CTk):
         ctk.CTkButton(prompt,text="Restore",fg_color=RED,command=restore).pack(pady=10)
 
     def _processes(self):
-        self._header("Process monitor", "A read-only view of processes visible to your Windows account.")
-        box=ctk.CTkTextbox(self.main,fg_color=PANEL,corner_radius=12);box.grid(row=1,column=0,sticky="nsew",pady=(82,10))
-        ctk.CTkButton(self.main,text="Refresh process list",fg_color=RED,command=lambda:self._load_processes(box)).grid(row=2,column=0,sticky="w")
+        self._header("Process monitor", "Read-only process overview. Search by name, PID, or executable path.")
+        self.process_search=ctk.CTkEntry(self.main,placeholder_text="Search processes…",height=38)
+        self.process_search.grid(row=1,column=0,sticky="ew",pady=(82,10))
+        box=ctk.CTkTextbox(self.main,fg_color=PANEL,corner_radius=12)
+        box.grid(row=2,column=0,sticky="nsew",pady=(0,10))
+        controls=ctk.CTkFrame(self.main,fg_color="transparent")
+        controls.grid(row=3,column=0,sticky="ew")
+        ctk.CTkButton(controls,text="Refresh process list",fg_color=RED,command=lambda:self._load_processes(box)).pack(side="left")
+        self.process_count=ctk.CTkLabel(controls,text="Loading…",text_color=MUTED)
+        self.process_count.pack(side="left",padx=14)
+        self.process_search.bind("<KeyRelease>",lambda event:self._render_processes(box))
         self._load_processes(box)
 
     def _load_processes(self,box):
         if not box.winfo_exists():return
-        box.delete("1.0","end");box.insert("end",f"{'PID':>8}  {'CPU':>6}  {'RAM MB':>9}  PROCESS\n"+"-"*65+"\n")
-        for p in processes():box.insert("end",f"{p['pid']:>8}  {p['cpu']:>5.1f}%  {p['memory']/1048576:>8.1f}  {p['name']}\n")
+        try:
+            self.process_cache=processes()
+            self._render_processes(box)
+        except Exception as exc:
+            box.delete("1.0","end")
+            box.insert("end",f"Could not load process list: {exc}\\n")
+
+    def _render_processes(self,box):
+        if not box.winfo_exists():return
+        query=self.process_search.get().strip().casefold() if hasattr(self,"process_search") else ""
+        rows=[p for p in getattr(self,"process_cache",[]) if query in str(p["pid"]).casefold() or query in p["name"].casefold() or query in p["exe"].casefold()]
+        box.delete("1.0","end")
+        box.insert("end",f"{'PID':>8}  {'CPU':>6}  {'RAM MB':>9}  PROCESS / USER\\n"+"-"*88+"\\n")
+        for p in rows:
+            box.insert("end",f"{p['pid']:>8}  {p['cpu']:>5.1f}%  {p['memory']/1048576:>8.1f}  {p['name']}  [{p['user']}]\\n")
+            if p["exe"]:
+                box.insert("end",f"          {p['exe']}\\n")
+        if hasattr(self,"process_count") and self.process_count.winfo_exists():
+            self.process_count.configure(text=f"{len(rows)} / {len(getattr(self,'process_cache',[]))} processes")
 
     def _realtime(self):
         self._header("Real-time watcher", "Experimental folder watcher — notifications only, not on-access protection.")
