@@ -36,7 +36,7 @@ def test_history_non_positive_limit_returns_empty(tmp_path: Path, monkeypatch):
 def test_history_reads_only_bounded_tail(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(history, "LOG", tmp_path / "large.jsonl")
     records = [{"type": "event", "index": index, "payload": "x" * 120} for index in range(100)]
-    history.LOG.write_text("".join(__import__("json").dumps(item) + "\\n" for item in records), encoding="utf-8")
+    history.LOG.write_text("".join(__import__("json").dumps(item) + chr(10) for item in records), encoding="utf-8")
 
     events = history.read_events(limit=5, max_bytes=800)
 
