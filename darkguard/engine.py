@@ -33,7 +33,13 @@ def inspect_file(path: Path) -> dict:
     """Inspect one file. Heuristic findings are suspicious, not confirmed malware."""
     result = {"path": str(path), "status": "clean", "reason": "No included detection rule matched", "sha256": None, "size": 0}
     try:
-        if path.is_symlink() or not path.is_file():
+        if path.is_symlink():
+            result.update(status="skipped", reason="Symbolic links are not scanned")
+            return result
+        if not path.exists():
+            result.update(status="error", reason="File does not exist")
+            return result
+        if not path.is_file():
             result.update(status="skipped", reason="Not a regular file")
             return result
         result["size"] = path.stat().st_size
