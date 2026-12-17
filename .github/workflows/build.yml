@@ -32,6 +32,9 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pytest
 
+      - name: Compile all Python modules
+        run: python -m compileall -q darkguard main.py tests
+
       - name: Run test suite
         run: python -m pytest -q
 
