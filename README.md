@@ -48,10 +48,13 @@ This release provides the first usable version of DARKGUARD's local scanning, qu
 - If permission is denied or elevation fails, the application does not continue without the required privileges.
 - DARKGUARD does not bypass UAC or elevate silently.
 
-### Process monitor
-- View running processes and search by process name, PID, or executable path.
-- Review available CPU, memory, user, and executable-path information.
-- Process inspection is read-only; DARKGUARD does not terminate processes.
+### Process Explorer
+- Live process table with PID, CPU usage, RAM, user, status, thread count, executable path, and available GPU memory.
+- Search by process name, PID, user, or executable path; sort columns and filter review flags, high CPU, high RAM, or GPU-memory users.
+- Select a process to inspect its executable path and command line; double-click or use the context menu to open its file location.
+- Explicitly confirmed actions to end, suspend, or resume a process. Core Windows processes and DARKGUARD itself are blocked from these controls; Windows access restrictions still apply.
+- Red highlighting means **REVIEW**: a limited heuristic noticed an unusual executable location or double extension. It is not a malware verdict and can produce false positives.
+- NVIDIA GPU telemetry is best-effort: total GPU utilization and per-process VRAM are shown only when a compatible `nvidia-smi` installation exposes them. Per-process GPU utilization is not claimed.
 
 ### Activity history
 - Local event history for scans and response actions.
