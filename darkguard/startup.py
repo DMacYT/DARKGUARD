@@ -26,8 +26,8 @@ def entries() -> list[dict]:
                 with winreg.OpenKey(hive, key_path) as key:
                     count = winreg.QueryInfoKey(key)[1]
                     for index in range(count):
-                        name, value, _kind = winreg.EnumValue(key, index)
-                        result.append({"name": name, "command": str(value), "location": f"{hive_name}\\{key_path}", "kind": "Registry Run"})
+                        name, value, value_kind = winreg.EnumValue(key, index)
+                        result.append({"name": name, "command": str(value), "location": f"{hive_name}\\{key_path}", "kind": "Registry Run", "registry_type": value_kind})
             except OSError:
                 pass
     folders = [
@@ -58,12 +58,12 @@ def disable_registry_entry(entry: dict) -> None:
     hive_name, key_path = entry["location"].split("\\", 1)
     hive = winreg.HKEY_CURRENT_USER if hive_name == "HKCU" else winreg.HKEY_LOCAL_MACHINE
     with winreg.OpenKey(hive, key_path, 0, winreg.KEY_QUERY_VALUE | winreg.KEY_SET_VALUE) as key:
-        current, _ = winreg.QueryValueEx(key, entry["name"])
-        if str(current) != entry["command"]:
+        current, value_kind = winreg.QueryValueEx(key, entry["name"])
+        if str(current) != entry["command"] or value_kind != entry.get("registry_type", value_kind):
             raise RuntimeError("Startup entry changed since it was listed. Refresh and try again.")
         winreg.DeleteValue(key, entry["name"])
     saved = disabled_entries()
-    saved.append({"name": entry["name"], "command": entry["command"], "location": entry["location"], "kind": entry["kind"]})
+    saved.append({"name": entry["name"], "command": entry["command"], "location": entry["location"], "kind": entry["kind"], "registry_type": value_kind})
     BACKUP.parent.mkdir(parents=True, exist_ok=True)
     BACKUP.write_text(json.dumps(saved, indent=2), encoding="utf-8")
 
@@ -75,7 +75,7 @@ def restore_registry_entry(entry: dict) -> None:
     hive_name, key_path = entry["location"].split("\\", 1)
     hive = winreg.HKEY_CURRENT_USER if hive_name == "HKCU" else winreg.HKEY_LOCAL_MACHINE
     with winreg.CreateKeyEx(hive, key_path, 0, winreg.KEY_SET_VALUE) as key:
-        winreg.SetValueEx(key, entry["name"], 0, winreg.REG_SZ, entry["command"])
+        winreg.SetValueEx(key, entry["name"], 0, entry.get("registry_type", winreg.REG_SZ), entry["command"])
     saved = disabled_entries()
     saved = [x for x in saved if not (x["name"] == entry["name"] and x["location"] == entry["location"])]
     BACKUP.parent.mkdir(parents=True, exist_ok=True)
