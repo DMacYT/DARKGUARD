@@ -22,7 +22,7 @@ class _Handler(FileSystemEventHandler):
         self._lock = Lock()
         self._last_seen = {}
         self._changes = deque()
-        self._last_burst_alert = 0.0
+        self._last_burst_alert = float("-inf")
 
     def _queue(self, raw_path):
         path = str(raw_path)
