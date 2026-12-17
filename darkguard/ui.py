@@ -22,6 +22,12 @@ from .network import connections as network_connections
 from .security import signature_status, defender_status
 from .advanced_tools import scheduled_tasks, services, firewall_profiles, usb_devices, browser_extensions, open_windows_settings
 from .file_tools import analyze_folder
+from .threat_intel import file_sha256, lookup_hash
+from .process_tools import process_tree, loaded_modules
+from .dns_monitor import dns_cache
+from .scheduler import load_schedule, save_schedule
+from .reports import export_html_report
+from .updater import latest_release
 
 BG = "#101115"; PANEL = "#191B22"; PANEL2 = "#22252E"; RED = "#E23B45"; MUTED = "#9A9EAA"; GREEN = "#42C985"
 
@@ -49,7 +55,7 @@ class DarkGuardApp(ctk.CTk):
         ctk.CTkLabel(side, text="⬡  DARKGUARD", font=ctk.CTkFont(size=23, weight="bold"), text_color="white").pack(padx=20, pady=(28, 4), anchor="w")
         ctk.CTkLabel(side, text="ADVANCED PC SECURITY", font=ctk.CTkFont(size=10, weight="bold"), text_color=RED).pack(padx=22, pady=(0, 28), anchor="w")
         self.nav = {}
-        for name, glyph in [("Dashboard", "⌂"), ("Scanner", "⌕"), ("Quarantine", "▣"), ("Processes", "◉"), ("Startup", "↗"), ("Network", "⇄"), ("System", "▥"), ("Security", "◆"), ("Autoruns", "⌁"), ("Browser", "◈"), ("USB", "▤"), ("Firewall", "⛨"), ("Files", "▧"), ("Game Mode", "🎮"), ("Recovery", "↺"), ("Real-time", "◌"), ("History", "≡")]:
+        for name, glyph in [("Dashboard", "⌂"), ("Scanner", "⌕"), ("Quarantine", "▣"), ("Processes", "◉"), ("Startup", "↗"), ("Network", "⇄"), ("System", "▥"), ("Security", "◆"), ("Autoruns", "⌁"), ("Browser", "◈"), ("USB", "▤"), ("Firewall", "⛨"), ("Files", "▧"), ("Game Mode", "🎮"), ("Recovery", "↺"), ("Threat Intel", "◎"), ("Process Tree", "⌘"), ("DNS Monitor", "⌁"), ("Scheduler", "◷"), ("Reports", "▤"), ("Updates", "⇧"), ("Real-time", "◌"), ("History", "≡")]:
             btn = ctk.CTkButton(side, text=f"  {glyph}   {name}", anchor="w", height=43, corner_radius=9,
                                 fg_color="transparent", hover_color=PANEL2, text_color="#D7D9E0",
                                 command=lambda n=name: self.show_page(n))
@@ -692,6 +698,151 @@ class DarkGuardApp(ctk.CTk):
         for title,uri in (("Windows Security","ms-settings:windowsdefender"),("Recovery options","ms-settings:recovery"),("Windows Update","ms-settings:windowsupdate"),("Backup settings","ms-settings:backup")):
             ctk.CTkButton(panel,text=title,command=lambda value=uri:open_windows_settings(value)).pack(anchor="w",padx=18,pady=8)
         ctk.CTkLabel(panel,text="Offline Defender scans and recovery resets can restart or modify Windows. Launch them from Windows Security / Recovery so Windows can show its own warnings and confirmation.",text_color=MUTED,wraplength=720,justify="left").pack(anchor="w",padx=18,pady=18)
+
+
+    def _threat_intel(self):
+        self._header("Threat Intelligence", "Optional VirusTotal hash reputation lookup • DARKGUARD sends SHA-256 only, never file contents")
+        panel=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=14);panel.grid(row=1,column=0,sticky="ew",pady=(82,12));panel.grid_columnconfigure(0,weight=1)
+        self.vt_path=ctk.CTkEntry(panel,placeholder_text="File path to hash and look up");self.vt_path.grid(row=0,column=0,sticky="ew",padx=14,pady=12)
+        ctk.CTkButton(panel,text="Browse",command=self._browse_vt).grid(row=0,column=1,padx=5)
+        self.vt_key=ctk.CTkEntry(panel,placeholder_text="VirusTotal API key (optional; not saved)",show="•");self.vt_key.grid(row=1,column=0,sticky="ew",padx=14,pady=(0,12))
+        ctk.CTkButton(panel,text="Check hash",fg_color=RED,command=self._run_vt).grid(row=1,column=1,padx=5,pady=(0,12))
+        self.vt_result=ctk.CTkTextbox(self.main,fg_color=PANEL);self.vt_result.grid(row=2,column=0,sticky="nsew");self.main.grid_rowconfigure(2,weight=1)
+
+    def _browse_vt(self):
+        path=filedialog.askopenfilename(title="Select a file")
+        if path:self.vt_path.delete(0,"end");self.vt_path.insert(0,path)
+
+    def _run_vt(self):
+        path=self.vt_path.get().strip()
+        if not path or not Path(path).is_file():messagebox.showinfo("Threat Intelligence","Choose an existing file.");return
+        key=self.vt_key.get().strip()
+        self.vt_result.delete("1.0","end");self.vt_result.insert("end","Calculating SHA-256 and checking reputation…")
+        def worker():
+            try:
+                digest=file_sha256(path);result=lookup_hash(digest,key)
+                self.after(0,lambda:self._show_vt_result(path,digest,result))
+            except Exception as exc:self.after(0,lambda error=str(exc):self.vt_result.insert("end","\\n"+error))
+        threading.Thread(target=worker,daemon=True).start()
+
+    def _show_vt_result(self,path,digest,result):
+        if not self.vt_result.winfo_exists():return
+        self.vt_result.delete("1.0","end")
+        self.vt_result.insert("end",f"File: {path}\\nSHA-256: {digest}\\nStatus: {result.get('status')}\\n")
+        for key in ("malicious","suspicious","undetected","harmless","reputation","message","permalink"):
+            if key in result:self.vt_result.insert("end",f"{key}: {result[key]}\\n")
+        self.vt_result.insert("end","\\nA community detection count is not a definitive verdict. Review vendor names and context before acting.")
+        add_event({"type":"virustotal_hash_lookup","sha256":digest,"status":result.get("status"),"malicious":result.get("malicious")})
+
+    def _process_tree_page(self):
+        self._header("Process Tree & DLL Inspector", "Parent/child relationships and best-effort loaded module inventory")
+        bar=ctk.CTkFrame(self.main,fg_color="transparent");bar.grid(row=1,column=0,sticky="ew",pady=(82,8))
+        ctk.CTkButton(bar,text="Refresh tree",fg_color=RED,command=self._load_process_tree).pack(side="left",padx=4)
+        ctk.CTkButton(bar,text="Inspect loaded DLLs",command=self._inspect_process_modules).pack(side="left",padx=4)
+        frame,self.tree_processes=self._table(self.main,("name","pid","ppid","user","status","path"),{"name":"PROCESS","pid":"PID","ppid":"PARENT PID","user":"USER","status":"STATUS","path":"EXECUTABLE"},{"name":180,"pid":65,"ppid":75,"user":130,"status":100,"path":330})
+        frame.grid(row=2,column=0,sticky="nsew");self.main.grid_rowconfigure(2,weight=1)
+        self.tree_details=ctk.CTkTextbox(self.main,fg_color=PANEL,height=110);self.tree_details.grid(row=3,column=0,sticky="ew",pady=8)
+        self._load_process_tree()
+
+    def _load_process_tree(self):
+        if not hasattr(self,"tree_processes") or not self.tree_processes.winfo_exists():return
+        rows=process_tree();self.process_tree_rows={str(r["pid"]):r for r in rows}
+        children={}
+        for row in rows:children.setdefault(row["ppid"],[]).append(row)
+        roots=[r for r in rows if r["ppid"] not in self.process_tree_rows]
+        for item in self.tree_processes.get_children():self.tree_processes.delete(item)
+        def add(row,parent=""):
+            pid=str(row["pid"])
+            if self.tree_processes.exists(pid):return
+            self.tree_processes.insert(parent,"end",iid=pid,values=(row["name"],pid,row["ppid"],row["user"],row["status"],row["path"]))
+            for child in sorted(children.get(row["pid"],[]),key=lambda x:x["name"].lower()):add(child,pid)
+        for row in sorted(roots,key=lambda x:x["name"].lower()):add(row)
+        self.tree_processes.bind("<<TreeviewSelect>>",lambda _e:self._show_process_tree_details())
+
+    def _show_process_tree_details(self):
+        sel=self.tree_processes.selection()
+        if not sel:return
+        row=self.process_tree_rows.get(sel[0],{})
+        self.tree_details.delete("1.0","end")
+        self.tree_details.insert("end",f"PID: {row.get('pid')} | Parent PID: {row.get('ppid')}\\nPath: {row.get('path')}\\nCommand: {row.get('command')}")
+
+    def _inspect_process_modules(self):
+        sel=self.tree_processes.selection()
+        if not sel:messagebox.showinfo("DLL Inspector","Select a process first.");return
+        rows,error=loaded_modules(int(sel[0]));self.tree_details.delete("1.0","end")
+        if error:self.tree_details.insert("end","Module inspection unavailable: "+error+"\\n")
+        for row in rows[:500]:self.tree_details.insert("end",f"{row['rss']/1048576:.1f} MB  {row['path']}\\n")
+        if not rows and not error:self.tree_details.insert("end","No module paths exposed by this process.")
+
+    def _dns_page(self):
+        self._header("DNS Monitor", "Windows DNS client cache snapshot • not per-process packet capture or live network interception")
+        bar=ctk.CTkFrame(self.main,fg_color="transparent");bar.grid(row=1,column=0,sticky="ew",pady=(82,8))
+        ctk.CTkButton(bar,text="Refresh DNS cache",fg_color=RED,command=self._load_dns).pack(side="left")
+        frame,self.dns_tree=self._table(self.main,("name","type","data","status","ttl"),{"name":"DOMAIN","type":"TYPE","data":"RECORD","status":"STATUS","ttl":"TTL"},{"name":240,"type":90,"data":220,"status":100,"ttl":80})
+        frame.grid(row=2,column=0,sticky="nsew");self.main.grid_rowconfigure(2,weight=1);self._load_dns()
+
+    def _load_dns(self):
+        rows,error=dns_cache()
+        for item in self.dns_tree.get_children():self.dns_tree.delete(item)
+        for i,row in enumerate(rows):self.dns_tree.insert("","end",iid=str(i),values=(row.get("Entry") or row.get("Name",""),row.get("Type",""),row.get("Data",""),row.get("Status",""),row.get("TimeToLive","")))
+        if error:self.dns_tree.insert("","end",values=("Unavailable","","",error,""))
+        elif not rows:self.dns_tree.insert("","end",values=("DNS cache is empty","","","",""))
+
+    def _scheduler_page(self):
+        self._header("Scheduled Scans", "In-app scheduler runs only while DARKGUARD is open")
+        panel=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=14);panel.grid(row=1,column=0,sticky="new",pady=(82,12));panel.grid_columnconfigure(0,weight=1)
+        config=load_schedule()
+        self.schedule_folder=ctk.CTkEntry(panel,placeholder_text="Folder to scan");self.schedule_folder.insert(0,config.get("folder",str(Path.home())));self.schedule_folder.grid(row=0,column=0,sticky="ew",padx=14,pady=12)
+        ctk.CTkButton(panel,text="Browse",command=self._browse_schedule).grid(row=0,column=1,padx=6)
+        self.schedule_interval=ctk.CTkOptionMenu(panel,values=["6","12","24","48","168"]);self.schedule_interval.set(str(config.get("interval_hours",24)));self.schedule_interval.grid(row=1,column=0,sticky="w",padx=14,pady=8)
+        self.schedule_enabled=ctk.CTkSwitch(panel,text="Enable scheduled scans");self.schedule_enabled.grid(row=2,column=0,sticky="w",padx=14,pady=8)
+        if config.get("enabled"):self.schedule_enabled.select()
+        ctk.CTkButton(panel,text="Save schedule",fg_color=RED,command=self._save_schedule).grid(row=3,column=0,sticky="w",padx=14,pady=14)
+        ctk.CTkLabel(panel,text="The first scan occurs after the selected interval. The app must remain running; no hidden Windows task is created.",text_color=MUTED,wraplength=700).grid(row=4,column=0,sticky="w",padx=14,pady=(0,14))
+
+    def _browse_schedule(self):
+        p=filedialog.askdirectory(title="Choose scheduled scan folder")
+        if p:self.schedule_folder.delete(0,"end");self.schedule_folder.insert(0,p)
+
+    def _save_schedule(self):
+        try:
+            result=save_schedule(self.schedule_enabled.get()==1,int(self.schedule_interval.get()),self.schedule_folder.get().strip())
+            messagebox.showinfo("Scheduled Scans",f"Schedule saved. Enabled: {result['enabled']}. DARKGUARD must remain open.")
+        except Exception as exc:messagebox.showerror("Scheduled Scans",str(exc))
+
+    def _reports_page(self):
+        self._header("Security Reports", "Export local activity history as a standalone HTML report")
+        panel=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=14);panel.grid(row=1,column=0,sticky="new",pady=(82,12))
+        ctk.CTkLabel(panel,text=f"{len(read_events(5000))} recent events available for export",text_color=MUTED).pack(anchor="w",padx=18,pady=16)
+        ctk.CTkButton(panel,text="Export HTML report…",fg_color=RED,command=self._export_report).pack(anchor="w",padx=18,pady=(0,16))
+
+    def _export_report(self):
+        path=filedialog.asksaveasfilename(title="Save DARKGUARD report",defaultextension=".html",filetypes=[("HTML report","*.html")],initialfile="DARKGUARD-Report.html")
+        if not path:return
+        try:
+            export_html_report(read_events(5000),path);messagebox.showinfo("Security Reports",f"Report saved:\\n{path}")
+        except Exception as exc:messagebox.showerror("Security Reports",str(exc))
+
+    def _updates_page(self):
+        self._header("Updates", "Check GitHub releases • updates are downloaded only when you choose")
+        panel=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=14);panel.grid(row=1,column=0,sticky="new",pady=(82,12))
+        self.update_result=ctk.CTkLabel(panel,text="Ready to check for a release.",text_color=MUTED,wraplength=700,justify="left");self.update_result.pack(anchor="w",padx=18,pady=16)
+        ctk.CTkButton(panel,text="Check for updates",fg_color=RED,command=self._check_updates).pack(anchor="w",padx=18,pady=(0,12))
+        ctk.CTkButton(panel,text="Open releases page",command=lambda:__import__("webbrowser").open("https://github.com/DMacYT/DARKGUARD/releases")).pack(anchor="w",padx=18,pady=(0,16))
+
+    def _check_updates(self):
+        self.update_result.configure(text="Checking GitHub…")
+        def worker():
+            result=latest_release()
+            def done():
+                if not self.update_result.winfo_exists():return
+                if result.get("status")=="found":
+                    text=f"Latest release: {result.get('name')} ({result.get('tag')})\\n"+ "Available installer assets: "+", ".join(a["name"] for a in result.get("assets",[]))
+                    self.update_result.configure(text=text)
+                    if result.get("url"):add_event({"type":"update_check","tag":result.get("tag"),"url":result.get("url")})
+                else:self.update_result.configure(text=result.get("message","Update check failed"))
+            self.after(0,done)
+        threading.Thread(target=worker,daemon=True).start()
 
     def _realtime(self):
         self._header("Real-time watcher", "Experimental folder watcher — notifications only, not on-access protection.")
