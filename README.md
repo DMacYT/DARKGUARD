@@ -76,6 +76,34 @@ This release provides the first usable version of DARKGUARD's local scanning, qu
 - Inspects Authenticode signatures for a user-selected executable or DLL without executing the file.
 - An unsigned file is not automatically malicious; a valid signature does not guarantee safety.
 
+### Threat Intelligence
+- Optional VirusTotal hash lookup. DARKGUARD calculates SHA-256 locally and sends only the hash plus API request metadata; it never uploads the selected file.
+- API key is entered per lookup or supplied through the `DARKGUARD_VT_API_KEY` environment variable. It is not saved by the application.
+- Community detection counts are advisory and can be incomplete, stale, or false positive.
+
+### Process Tree and DLL Inspector
+- Displays parent/child process relationships, executable paths, command lines, and status.
+- Best-effort loaded module/DLL listing through process memory maps. Protected processes and Windows permissions can limit visibility.
+
+### DNS Monitor
+- Displays a snapshot of the Windows DNS client cache.
+- This is not packet capture, per-process DNS attribution, or live network interception.
+
+### Scheduled Scans
+- In-app recurring scan schedule with 6, 12, 24, 48, or 168 hour intervals.
+- The application must remain running. No hidden scheduled task or background service is created.
+
+### Ransomware-like Activity Alerts
+- Folder watcher warns about bursts of file changes and suspicious file activity.
+- This is a heuristic alert only; bulk software updates, extraction, sync, and legitimate editing can trigger it. DARKGUARD does not automatically kill processes or alter files.
+
+### Security Reports
+- Exports local activity history to a self-contained HTML report. Review the report before sharing because it can contain local paths and process details.
+
+### Updates
+- Checks the public GitHub Releases endpoint and lists available installer assets.
+- Download and installation remain manual; the checker does not silently replace application files.
+
 ### Activity history
 - Local event history for scans and response actions.
 - Search and filter recorded activity.
@@ -135,8 +163,8 @@ Use the official, harmless [EICAR anti-malware test file](https://www.eicar.org/
 - A heuristic **SUSPICIOUS** result is not a confirmed malware verdict.
 - The app asks before quarantining items classified as **THREAT** by its current signature rules.
 - Permanent deletion is a separate manual action from the Quarantine page.
-- DARKGUARD does not ship its own comprehensive malware database, cloud reputation service, kernel driver, boot-time scan, or complete real-time protection. Defender updates and its own protection settings are managed by Windows.
-- The folder watcher is experimental and is not a security boundary.
+- DARKGUARD does not ship its own comprehensive malware database, kernel driver, boot-time scan, or complete real-time protection. Optional VirusTotal hash lookups are a reputation service, not a local detection engine. Defender updates and its own protection settings are managed by Windows.
+- The folder watcher is experimental and is not a security boundary. Ransomware-like change-burst alerts are heuristics and do not establish that ransomware is present.
 - Process inspection includes confirmed end/suspend/resume actions; core Windows process protections are conservative and cannot guarantee that every critical process is blocked.
 - The application has not undergone an independent security audit or antivirus certification.
 
@@ -167,7 +195,7 @@ GitHub Actions runs automated tests and builds the Windows application and Inno 
 | `darkguard/system_info.py` | System metrics and process information |
 | `darkguard/startup.py` | Startup inventory and reversible registry Run changes |
 | `darkguard/network.py` | Per-process network connection inventory |
-| `darkguard/security.py` | Defender health and Authenticode signature checks |\n| `darkguard/advanced_tools.py` | Read-only scheduled task, service, browser extension, USB and firewall inventories |\n| `darkguard/file_tools.py` | Large-file and SHA-256 duplicate analysis |
+| `darkguard/security.py` | Defender health and Authenticode signature checks |\n| `darkguard/threat_intel.py` | Optional VirusTotal SHA-256 reputation lookups |\n| `darkguard/process_tools.py` | Process tree and loaded module inventory |\n| `darkguard/dns_monitor.py` | Windows DNS cache inventory |\n| `darkguard/scheduler.py` | In-app recurring scan schedule |\n| `darkguard/reports.py` | HTML activity report export |\n| `darkguard/updater.py` | GitHub release checker |\n| `darkguard/advanced_tools.py` | Read-only scheduled task, service, browser extension, USB and firewall inventories |\n| `darkguard/file_tools.py` | Large-file and SHA-256 duplicate analysis |
 | `darkguard/ui.py` | Desktop interface |
 | `tests/` | Automated tests |
 | `installer/DARKGUARD.iss` | Windows installer definition |
