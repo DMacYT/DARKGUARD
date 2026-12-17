@@ -5,7 +5,7 @@
 DARKGUARD is an experimental desktop application for scanning files, reviewing running processes, monitoring selected folders, and safely handling detected items. This is an **early alpha release (v0.1.0)**.
 
 > [!WARNING]
-> DARKGUARD is **not a certified antivirus** and does not replace Microsoft Defender. Its detection engine is limited and cannot reliably identify all malware. Keep Microsoft Defender real-time protection and Windows Firewall enabled. A clean scan does not mean your PC is malware-free.
+> DARKGUARD is **not a certified antivirus**. On Windows, its scanner now invokes Microsoft Defender for custom scans and also runs DARKGUARD's own limited checks. Keep Defender real-time protection and Windows Firewall enabled. A clean scan does not guarantee that a PC is malware-free.
 
 [![Build DARKGUARD](https://github.com/DMacYT/DARKGUARD/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/DMacYT/DARKGUARD/actions/workflows/build.yml)
 
@@ -29,7 +29,9 @@ This release provides the first usable version of DARKGUARD's local scanning, qu
 - SHA-256 hashes and scan progress.
 - Streaming detection of the harmless EICAR antivirus test signature.
 - Basic heuristics for executable files disguised with document/image extensions and executables in temporary folders.
-- Clear reporting of detections, skipped files, and scan errors.
+- Microsoft Defender custom scan integration on Windows, using Defender's installed security intelligence.
+- Defender custom scans use `-DisableRemediation`, so DARKGUARD does not ask Defender to automatically remediate during this custom scan; Defender's own real-time protection remains separate.
+- Clear reporting of Defender scan status/output, local findings, skipped files, and scan errors.
 
 ### Threat handling and quarantine
 - When a scan finds an item matching a **currently implemented threat signature**, DARKGUARD asks for your permission before moving it into quarantine.
@@ -39,7 +41,7 @@ This release provides the first usable version of DARKGUARD's local scanning, qu
 - Restore files from quarantine or permanently delete quarantined items through a separate, explicit action.
 - Quarantine data is stored locally in `%LOCALAPPDATA%\DARKGUARD\Quarantine`.
 
-**Important:** In this alpha, the built-in confirmed-threat signature is EICAR, a harmless antivirus test pattern. Basic heuristics are not proof that a file is malicious. DARKGUARD does not yet identify arbitrary malware or malicious installed software reliably.
+**Important:** DARKGUARD's own confirmed-threat signature remains EICAR, a harmless antivirus test pattern. On Windows, the additional Microsoft Defender scan supplies the broader signature-based detection. Defender must be installed, enabled, and have up-to-date security intelligence. If Defender is unavailable, DARKGUARD falls back to its limited local rules and clearly reports that limitation. A Defender exit code indicating a detection can also indicate a scan error or required user action; review Windows Security > Protection history.
 
 ### Administrator access
 - On Windows, DARKGUARD requests administrator privileges at startup using the standard Windows UAC prompt.
@@ -106,11 +108,11 @@ Use the official, harmless [EICAR anti-malware test file](https://www.eicar.org/
 ## Security model and known limitations
 
 - DARKGUARD is an experimental MVP, not a replacement for a professional antivirus.
-- Detection coverage is currently limited to EICAR and simple heuristics.
+- DARKGUARD's built-in detection coverage is limited to EICAR and simple heuristics; the Windows scan additionally relies on Microsoft Defender.
 - A heuristic **SUSPICIOUS** result is not a confirmed malware verdict.
 - The app asks before quarantining items classified as **THREAT** by its current signature rules.
 - Permanent deletion is a separate manual action from the Quarantine page.
-- There is no comprehensive malware signature database, cloud reputation service, automatic signature-update service, kernel driver, boot-time scan, or complete real-time protection.
+- DARKGUARD does not ship its own comprehensive malware database, cloud reputation service, kernel driver, boot-time scan, or complete real-time protection. Defender updates and its own protection settings are managed by Windows.
 - The folder watcher is experimental and is not a security boundary.
 - Process information is read-only.
 - The application has not undergone an independent security audit or antivirus certification.
@@ -134,7 +136,8 @@ GitHub Actions runs automated tests and builds the Windows application and Inno 
 | Path | Purpose |
 | --- | --- |
 | `main.py` | Application entry point and Windows elevation request |
-| `darkguard/engine.py` | File inspection and detection rules |
+| `darkguard/engine.py` | Local file inspection and detection rules |
+| `darkguard/defender.py` | Microsoft Defender custom-scan integration |
 | `darkguard/quarantine.py` | Quarantine, restore, and delete operations |
 | `darkguard/history.py` | Local activity history |
 | `darkguard/monitor.py` | Experimental folder watcher |
