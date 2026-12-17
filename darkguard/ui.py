@@ -462,7 +462,7 @@ class DarkGuardApp(ctk.CTk):
         if not sel:return
         entry=self.startup_cache[int(sel[0])]
         if entry["kind"]!="Registry Run":messagebox.showinfo("Startup Manager","Only registry Run entries can currently be disabled.");return
-        if not messagebox.askyesno("Disable startup entry",f"Remove {entry[chr(34)+chr(110)+chr(97)+chr(109)+chr(101)+chr(34)]} from startup? DARKGUARD saves a local restore backup."):return
+        if not messagebox.askyesno("Disable startup entry",f"Remove {entry['name']} from startup? DARKGUARD saves a local restore backup."):return
         try:disable_registry_entry(entry);add_event({"type":"startup_disabled","name":entry["name"]});self._load_startup()
         except Exception as exc:messagebox.showerror("Startup Manager",str(exc))
 
@@ -496,7 +496,7 @@ class DarkGuardApp(ctk.CTk):
         if not sel:return
         e=self.network_cache[int(sel[0])];pid=e["pid"]
         if not pid or pid in {0,4,os.getpid()}:messagebox.showwarning("Network Monitor","This PID is unavailable or protected.");return
-        if not messagebox.askyesno("End process",f"End {e[chr(112)+chr(114)+chr(111)+chr(99)+chr(101)+chr(115)+chr(115)]} (PID {pid})? This terminates the entire process."):return
+        if not messagebox.askyesno("End process",f"End {e['process']} (PID {pid})? This terminates the entire process."):return
         try:psutil.Process(pid).terminate();add_event({"type":"network_process_terminated","pid":pid});self._load_network()
         except psutil.Error as exc:messagebox.showerror("Network Monitor",str(exc))
 
@@ -540,8 +540,16 @@ class DarkGuardApp(ctk.CTk):
     def _load_defender_status(self):
         if not hasattr(self,"defender_label") or not self.defender_label.winfo_exists():return
         d=defender_status()
-        if d.get("available"):text=f"Microsoft Defender\\nAntivirus enabled: {d.get(chr(65)+chr(110)+chr(116)+chr(105)+chr(118)+chr(105)+chr(114)+chr(117)+chr(115)+chr(69)+chr(110)+chr(97)+chr(98)+chr(108)+chr(101)+chr(100))}\\nReal-time protection: {d.get(chr(82)+chr(101)+chr(97)+chr(108)+chr(84)+chr(105)+chr(109)+chr(101)+chr(80)+chr(114)+chr(111)+chr(116)+chr(101)+chr(99)+chr(116)+chr(105)+chr(111)+chr(110)+chr(69)+chr(110)+chr(97)+chr(98)+chr(108)+chr(101)+chr(100))}\\nService enabled: {d.get(chr(65)+chr(77)+chr(83)+chr(101)+chr(114)+chr(118)+chr(105)+chr(99)+chr(101)+chr(69)+chr(110)+chr(97)+chr(98)+chr(108)+chr(101)+chr(100))}\\nSignatures: {d.get(chr(65)+chr(110)+chr(116)+chr(105)+chr(118)+chr(105)+chr(114)+chr(117)+chr(115)+chr(83)+chr(105)+chr(103)+chr(110)+chr(97)+chr(116)+chr(117)+chr(114)+chr(101)+chr(76)+chr(97)+chr(115)+chr(116)+chr(85)+chr(112)+chr(100)+chr(97)+chr(116)+chr(101)+chr(100))}";
-        else:text="Microsoft Defender status unavailable: "+d.get("message","Unknown")
+        if d.get("available"):
+            text = (
+                "Microsoft Defender\\n"
+                f"Antivirus enabled: {d.get('AntivirusEnabled')}\\n"
+                f"Real-time protection: {d.get('RealTimeProtectionEnabled')}\\n"
+                f"Service enabled: {d.get('AMServiceEnabled')}\\n"
+                f"Signatures last updated: {d.get('AntivirusSignatureLastUpdated')}"
+            )
+        else:
+            text = "Microsoft Defender status unavailable: " + d.get("message", "Unknown")
         self.defender_label.configure(text=text,text_color=GREEN if d.get("available") and d.get("RealTimeProtectionEnabled") else RED)
 
     def _choose_signature_file(self):
@@ -552,7 +560,12 @@ class DarkGuardApp(ctk.CTk):
         p=self.signature_path.get().strip()
         if not p or not Path(p).is_file():messagebox.showinfo("Signature inspection","Choose an existing file.");return
         result=signature_status(p);self.signature_result.delete("1.0","end")
-        self.signature_result.insert("end",f"File: {p}\\nStatus: {result[chr(115)+chr(116)+chr(97)+chr(116)+chr(117)+chr(115)]}\\nSigner: {result[chr(115)+chr(105)+chr(103)+chr(110)+chr(101)+chr(114)] or chr(78)+chr(111)+chr(116)+chr(32)+chr(97)+chr(118)+chr(97)+chr(105)+chr(108)+chr(97)+chr(98)+chr(108)+chr(101)}\\nDetails: {result[chr(109)+chr(101)+chr(115)+chr(115)+chr(97)+chr(103)+chr(101)]}\\n\\nUnsigned does not automatically mean malware; a valid signature does not guarantee safety.")
+        self.signature_result.insert(
+            "end",
+            f"File: {p}\\nStatus: {result['status']}\\nSigner: {result['signer'] or 'Not available'}"
+            f"\\nDetails: {result['message']}\\n\\n"
+            "Unsigned does not automatically mean malware; a valid signature does not guarantee safety."
+        )
         add_event({"type":"signature_inspection","path":p,"status":result["status"],"signer":result["signer"]})
 
     def _realtime(self):
