@@ -28,6 +28,7 @@ class DarkGuardApp(ctk.CTk):
         ctk.set_default_color_theme("dark-blue")
         self.configure(fg_color=BG)
         self.monitor = FileMonitor(self._monitor_alert)
+        self.scan_running = False
         self._build()
         self.show_page("Dashboard")
         self.after(1000, self._refresh_metrics)
@@ -119,27 +120,40 @@ class DarkGuardApp(ctk.CTk):
         if folder:self._start_scan(Path(folder))
 
     def _start_scan(self, target):
+        if self.scan_running:
+            messagebox.showinfo("Scan in progress", "Wait for the current scan to finish before starting another one.")
+            return
         if isinstance(target,list): targets=target
         else: targets=[target]
         if not targets:return
+        self.scan_running = True
         if hasattr(self,"scan_status") and self.scan_status.winfo_exists(): self.scan_status.configure(text="Scanning…")
         if hasattr(self,"scan_results") and self.scan_results.winfo_exists(): self.scan_results.delete("1.0","end")
         if hasattr(self,"scan_progress") and self.scan_progress.winfo_exists(): self.scan_progress.set(0)
         def worker():
-            findings=[]; checked=0
-            for path in targets:
-                def progress(count,current):
-                    self.after(0,lambda c=count,p=current:self._scan_progress(c,p))
-                findings.extend(scan_path(path,progress))
-            checked=sum(1 for _ in findings)
-            add_event({"type":"scan","targets":[str(p) for p in targets],"findings":findings,"finding_count":len(findings)})
-            self.after(0,lambda:self._scan_done(findings))
+            try:
+                findings=[]
+                for path in targets:
+                    def progress(count,current):
+                        self.after(0,lambda c=count,p=current:self._scan_progress(c,p))
+                    findings.extend(scan_path(path,progress))
+                add_event({"type":"scan","targets":[str(p) for p in targets],"findings":findings,"finding_count":len(findings)})
+                self.after(0,lambda:self._scan_done(findings))
+            except Exception as exc:
+                self.after(0,lambda error=str(exc):self._scan_failed(error))
         threading.Thread(target=worker,daemon=True).start()
+
+    def _scan_failed(self,error):
+        self.scan_running = False
+        if hasattr(self,"scan_status") and self.scan_status.winfo_exists(): self.scan_status.configure(text="Scan failed")
+        if hasattr(self,"scan_results") and self.scan_results.winfo_exists(): self.scan_results.insert("end",f"Scan error: {error}\\n")
+        messagebox.showerror("Scan failed",error)
 
     def _scan_progress(self,count,path):
         if hasattr(self,"scan_status") and self.scan_status.winfo_exists(): self.scan_status.configure(text=f"Scanning: {Path(path).name}")
 
     def _scan_done(self,findings):
+        self.scan_running = False
         if not hasattr(self,"scan_results") or not self.scan_results.winfo_exists(): return
         self.scan_progress.set(1); self.scan_status.configure(text=f"Scan complete • {len(findings)} finding(s)")
         if not findings:self.scan_results.insert("end","No included detection rules matched. This does not prove the system is malware-free.\n")
