@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,19 +17,25 @@ def add_event(event: dict) -> None:
         stream.write(json.dumps(record, ensure_ascii=False) + chr(10))
 
 
-def read_events(limit: int = 200) -> list[dict]:
-    if limit <= 0 or not LOG.exists():
+def read_events(limit: int = 200, max_bytes: int = 2_000_000) -> list[dict]:
+    """Read only a bounded tail of the journal; newest records first."""
+    if limit <= 0 or max_bytes <= 0 or not LOG.exists():
         return []
     try:
-        lines = LOG.read_text(encoding="utf-8").splitlines()[-limit:]
+        with LOG.open("rb") as stream:
+            stream.seek(0, os.SEEK_END)
+            size = stream.tell()
+            stream.seek(max(0, size - max_bytes))
+            data = stream.read(max_bytes)
+        lines = data.decode("utf-8", errors="replace").splitlines()
     except OSError:
         return []
-    events = []
-    for line in reversed(lines):
+    parsed = deque(maxlen=limit)
+    for line in lines:
         try:
             record = json.loads(line)
             if isinstance(record, dict):
-                events.append(record)
+                parsed.append(record)
         except json.JSONDecodeError:
             continue
-    return events
+    return list(reversed(parsed))
