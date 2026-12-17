@@ -7,6 +7,7 @@ from pathlib import Path
 
 import customtkinter as ctk
 
+from .branding import apply_window_icon
 from .engine import scan_path
 from .history import add_event, read_events
 from .monitor import FileMonitor
@@ -20,6 +21,7 @@ class DarkGuardApp(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("DARKGUARD — Advanced PC Security")
+        apply_window_icon(self)
         self.geometry("1180x760")
         self.minsize(980, 640)
         ctk.set_appearance_mode("dark")
