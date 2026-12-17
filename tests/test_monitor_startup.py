@@ -14,8 +14,6 @@ def test_file_monitor_can_be_created_without_starting():
 
 
 def test_handler_tracks_burst_and_throttles_alerts(tmp_path):
-    from types import SimpleNamespace
-
     events = []
     handler = monitor._Handler(events.append)
     for index in range(26):
