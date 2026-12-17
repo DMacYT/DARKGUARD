@@ -139,9 +139,9 @@ class DarkGuardApp(ctk.CTk):
                 for path in targets:
                     offset=files_checked
                     target_count=[0]
-                    def progress(count,current):
+                    def progress(count,current,base=offset):
                         target_count[0]=count
-                        total=offset+count
+                        total=base+count
                         self.after(0,lambda c=total,p=current:self._scan_progress(c,p))
                     findings.extend(scan_path(path,progress))
                     files_checked += target_count[0]
