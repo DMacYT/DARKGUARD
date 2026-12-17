@@ -16,31 +16,29 @@ def find_mpcmdrun() -> Path | None:
         return None
 
     candidates: list[Path] = []
-    program_data = Path(os.environ.get("ProgramData", r"C:\\ProgramData"))
+    program_data = Path(os.environ.get("ProgramData", r"C:\ProgramData"))
     platform_dir = program_data / "Microsoft" / "Windows Defender" / "Platform"
     if platform_dir.is_dir():
         version_dirs = [p for p in platform_dir.iterdir() if p.is_dir()]
         version_dirs.sort(
-            key=lambda p: tuple(int(part) for part in re.findall(r"\\d+", p.name)),
+            key=lambda p: tuple(int(part) for part in re.findall(r"\d+", p.name)),
             reverse=True,
         )
         candidates.extend(p / "MpCmdRun.exe" for p in version_dirs)
 
-    program_files = Path(os.environ.get("ProgramFiles", r"C:\\Program Files"))
+    program_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
     candidates.append(program_files / "Windows Defender" / "MpCmdRun.exe")
-
     return next((p for p in candidates if p.is_file()), None)
 
 
 def scan_with_defender(target: str | Path, timeout: int = 1800) -> dict:
     """Run a custom Microsoft Defender scan without requesting remediation.
 
-    Exit code 0 means no malware was found or the scan completed successfully.
-    Exit code 2 can mean malware was found, user action is required, or a scan
-    error occurred; it must therefore be reviewed rather than treated as proof.
+    Defender exit code 2 can mean malware was found, user action is required,
+    or a scan error occurred. Such results must be reviewed, not auto-deleted.
     """
     target_path = Path(target)
-    if os.name != "nt":
+    if not _is_windows():
         return {
             "engine": "Microsoft Defender",
             "status": "unavailable",
@@ -69,13 +67,8 @@ def scan_with_defender(target: str | Path, timeout: int = 1800) -> dict:
         }
 
     command = [
-        str(scanner),
-        "-Scan",
-        "-ScanType",
-        "3",
-        "-File",
-        str(target_path.resolve()),
-        "-DisableRemediation",
+        str(scanner), "-Scan", "-ScanType", "3", "-File",
+        str(target_path.resolve()), "-DisableRemediation",
     ]
     try:
         completed = subprocess.run(
@@ -88,7 +81,9 @@ def scan_with_defender(target: str | Path, timeout: int = 1800) -> dict:
             check=False,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        output = "\\n".join(part.strip() for part in (completed.stdout, completed.stderr) if part.strip())
+        output = "\n".join(
+            part.strip() for part in (completed.stdout, completed.stderr) if part.strip()
+        )
         if completed.returncode == 0:
             status = "completed"
         elif completed.returncode == 2:
