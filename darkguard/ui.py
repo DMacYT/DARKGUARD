@@ -54,7 +54,7 @@ class DarkGuardApp(ctk.CTk):
     def _build(self):
         self.grid_columnconfigure(1, weight=1); self.grid_rowconfigure(0, weight=1)
         side = ctk.CTkScrollableFrame(self, width=220, corner_radius=0, fg_color="#15171D")
-        side.grid(row=0, column=0, sticky="nsew"); side.grid_propagate(False)
+        side.grid(row=0, column=0, sticky="nsew")
         ctk.CTkLabel(side, text="⬡  DARKGUARD", font=ctk.CTkFont(size=23, weight="bold"), text_color="white").pack(padx=20, pady=(28, 4), anchor="w")
         ctk.CTkLabel(side, text="ADVANCED PC SECURITY", font=ctk.CTkFont(size=10, weight="bold"), text_color=RED).pack(padx=22, pady=(0, 28), anchor="w")
         self.nav = {}
