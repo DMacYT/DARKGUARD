@@ -107,7 +107,7 @@ class DarkGuardApp(ctk.CTk):
         ctk.CTkButton(buttons,text="Full user scan",command=self._full_scan).pack(side="left",padx=5)
         ctk.CTkButton(buttons,text="Choose folder",command=self._choose_scan).pack(side="left",padx=5)
         self.scan_status=ctk.CTkLabel(self.main,text="Ready",text_color=MUTED); self.scan_status.grid(row=2,column=0,sticky="w",pady=5)
-        self.scan_progress=ctk.CTkProgressBar(self.main,progress_color=RED); self.scan_progress.grid(row=3,column=0,sticky="ew",pady=8); self.scan_progress.set(0)
+        self.scan_progress=ctk.CTkProgressBar(self.main,progress_color=RED,mode="indeterminate"); self.scan_progress.grid(row=3,column=0,sticky="ew",pady=8); self.scan_progress.set(0)
         self.scan_results=ctk.CTkTextbox(self.main,fg_color=PANEL,corner_radius=12); self.scan_results.grid(row=4,column=0,sticky="nsew",pady=12); self.scan_results.insert("end","No scan results yet.\n")
 
     def _full_scan(self):
@@ -129,33 +129,46 @@ class DarkGuardApp(ctk.CTk):
         self.scan_running = True
         if hasattr(self,"scan_status") and self.scan_status.winfo_exists(): self.scan_status.configure(text="Scanning…")
         if hasattr(self,"scan_results") and self.scan_results.winfo_exists(): self.scan_results.delete("1.0","end")
-        if hasattr(self,"scan_progress") and self.scan_progress.winfo_exists(): self.scan_progress.set(0)
+        if hasattr(self,"scan_progress") and self.scan_progress.winfo_exists():
+            self.scan_progress.set(0)
+            self.scan_progress.start()
         def worker():
             try:
                 findings=[]
+                files_checked=0
                 for path in targets:
+                    offset=files_checked
+                    target_count=[0]
                     def progress(count,current):
-                        self.after(0,lambda c=count,p=current:self._scan_progress(c,p))
+                        target_count[0]=count
+                        total=offset+count
+                        self.after(0,lambda c=total,p=current:self._scan_progress(c,p))
                     findings.extend(scan_path(path,progress))
-                add_event({"type":"scan","targets":[str(p) for p in targets],"findings":findings,"finding_count":len(findings)})
-                self.after(0,lambda:self._scan_done(findings))
+                    files_checked += target_count[0]
+                add_event({"type":"scan","targets":[str(p) for p in targets],"findings":findings,"finding_count":len(findings),"files_checked":files_checked})
+                self.after(0,lambda:self._scan_done(findings,files_checked))
             except Exception as exc:
                 self.after(0,lambda error=str(exc):self._scan_failed(error))
         threading.Thread(target=worker,daemon=True).start()
 
     def _scan_failed(self,error):
         self.scan_running = False
+        if hasattr(self,"scan_progress") and self.scan_progress.winfo_exists(): self.scan_progress.stop()
         if hasattr(self,"scan_status") and self.scan_status.winfo_exists(): self.scan_status.configure(text="Scan failed")
         if hasattr(self,"scan_results") and self.scan_results.winfo_exists(): self.scan_results.insert("end",f"Scan error: {error}\\n")
         messagebox.showerror("Scan failed",error)
 
     def _scan_progress(self,count,path):
-        if hasattr(self,"scan_status") and self.scan_status.winfo_exists(): self.scan_status.configure(text=f"Scanning: {Path(path).name}")
+        if hasattr(self,"scan_status") and self.scan_status.winfo_exists(): self.scan_status.configure(text=f"Scanned {count} file(s) • {Path(path).name}")
 
-    def _scan_done(self,findings):
+    def _scan_done(self,findings,files_checked=0):
         self.scan_running = False
+        if hasattr(self,"scan_progress") and self.scan_progress.winfo_exists():
+            self.scan_progress.stop()
+            self.scan_progress.set(1)
         if not hasattr(self,"scan_results") or not self.scan_results.winfo_exists(): return
-        self.scan_progress.set(1); self.scan_status.configure(text=f"Scan complete • {len(findings)} finding(s)")
+        self.scan_status.configure(text=f"Scan complete • {files_checked} file(s) checked • {len(findings)} finding(s)")
+        self.scan_results.insert("end",f"Files checked: {files_checked} | Findings: {len(findings)}\n\n")
         if not findings:self.scan_results.insert("end","No included detection rules matched. This does not prove the system is malware-free.\n")
         for item in findings:self.scan_results.insert("end",f"[{item['status'].upper()}] {item['path']}\nReason: {item['reason']}\nSHA-256: {item['sha256']}\n\n")
 
