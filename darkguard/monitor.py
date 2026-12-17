@@ -20,7 +20,7 @@ class _Handler(FileSystemEventHandler):
     def __init__(self, callback):
         self.callback = callback
         self._lock = Lock()
-        self._last_seen = {}
+        self._last_seen = {}\n        self._changes = deque()
 
     def _queue(self, raw_path):
         path = str(raw_path)
