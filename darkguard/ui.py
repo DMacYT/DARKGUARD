@@ -172,6 +172,36 @@ class DarkGuardApp(ctk.CTk):
         if not findings:self.scan_results.insert("end","No included detection rules matched. This does not prove the system is malware-free.\n")
         for item in findings:self.scan_results.insert("end",f"[{item['status'].upper()}] {item['path']}\nReason: {item['reason']}\nSHA-256: {item['sha256']}\n\n")
 
+        confirmed = [item for item in findings if item.get("status") == "threat"]
+        if confirmed:
+            preview = "\n".join(item["path"] for item in confirmed[:8])
+            if len(confirmed) > 8:
+                preview += f"\n…and {len(confirmed) - 8} more"
+            approve = messagebox.askyesno(
+                "Confirmed threat detected",
+                f"DARKGUARD detected {len(confirmed)} file(s) matching a threat signature.\n\n"
+                f"Move these files into protected quarantine?\n\n{preview}\n\n"
+                "Only confirmed 'threat' results are included. Suspicious files are not moved automatically."
+            )
+            if approve:
+                moved = []
+                errors = []
+                for item in confirmed:
+                    try:
+                        quarantine_file(item["path"])
+                        moved.append(item["path"])
+                    except Exception as exc:
+                        errors.append(f"{item['path']}: {exc}")
+                add_event({"type": "threat_remediation", "quarantined": moved, "errors": errors})
+                self.scan_results.insert("end", f"\nMoved to quarantine: {len(moved)}\n")
+                if errors:
+                    self.scan_results.insert("end", "Could not quarantine:\n" + "\n".join(errors) + "\n")
+                messagebox.showinfo(
+                    "DARKGUARD remediation",
+                    f"Moved to quarantine: {len(moved)}\nFailed: {len(errors)}\n\n"
+                    "The files are isolated, not permanently erased. You can permanently delete them from the Quarantine page."
+                )
+
     def _quarantine(self):
         self._header("Quarantine", "Isolated files are stored locally until you restore or delete them.")
         frame=ctk.CTkFrame(self.main,fg_color=PANEL,corner_radius=12); frame.grid(row=1,column=0,sticky="nsew",pady=(82,0)); frame.grid_columnconfigure(0,weight=1); frame.grid_rowconfigure(0,weight=1)
