@@ -1,82 +1,89 @@
 # DARKGUARD
 
-**A lightweight, local-first security utility for Windows 10 and Windows 11.**
+**A lightweight, local-first Windows security utility.**
 
-DARKGUARD is an experimental desktop application for inspecting files, reviewing running processes, and managing suspicious items with explicit user control. It is currently in **early alpha**.
+DARKGUARD is an experimental desktop application for scanning files, reviewing running processes, monitoring selected folders, and safely handling detected items. This is an **early alpha release (v0.1.0)**.
 
 > [!WARNING]
-> **DARKGUARD is not a certified antivirus and does not replace Microsoft Defender or another reputable security product.** Keep Microsoft Defender, Windows Security, and Windows Firewall enabled. A clean DARKGUARD scan does not prove that a system is malware-free.
+> DARKGUARD is **not a certified antivirus** and does not replace Microsoft Defender. Its detection engine is limited and cannot reliably identify all malware. Keep Microsoft Defender real-time protection and Windows Firewall enabled. A clean scan does not mean your PC is malware-free.
 
 [![Build DARKGUARD](https://github.com/DMacYT/DARKGUARD/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/DMacYT/DARKGUARD/actions/workflows/build.yml)
 
-## Alpha status
+## Release information
 
-- **Current version:** 0.1.0
-- **Release channel:** Alpha
-- **Platform:** Windows 10 / 11
-- **Project status:** Experimental MVP
+| Item | Details |
+| --- | --- |
+| Version | **0.1.0 Alpha** |
+| Platform | Windows 10 / Windows 11 (64-bit build) |
+| License | MIT |
+| Status | Experimental MVP |
 
-The first alpha focuses on core local workflows: file scanning, transparent scan results, manually controlled quarantine, process inspection, and a searchable activity log. Expect missing features, rough edges, and possible bugs. Back up important data before testing.
+This release provides the first usable version of DARKGUARD's local scanning, quarantine, process-inspection, and activity-history workflows. Features and detection coverage are still limited; bugs and incomplete functionality are expected.
 
 ## Features
 
-### File scanning
+### File scanner
 - Quick scan of the current user's home directory.
 - Full user-folder scan of available Desktop, Downloads, and Documents locations.
-- Scan a folder selected by the user.
-- SHA-256 hashes for inspected files.
-- Streaming detection of the harmless EICAR test signature.
-- Conservative heuristics for suspicious executable extensions and executable files in temporary locations.
-- Scan progress and error reporting.
+- Custom folder scanning.
+- SHA-256 hashes and scan progress.
+- Streaming detection of the harmless EICAR antivirus test signature.
+- Basic heuristics for executable files disguised with document/image extensions and executables in temporary folders.
+- Clear reporting of detections, skipped files, and scan errors.
 
-### Quarantine
-- Review detections before taking action.
-- Move selected items to a local quarantine.
-- Restore quarantined files.
-- Permanently delete quarantined items only through an explicit user action.
-- Local quarantine storage under `%LOCALAPPDATA%\\DARKGUARD\\Quarantine`.
+### Threat handling and quarantine
+- When a scan finds an item matching a **currently implemented threat signature**, DARKGUARD asks for your permission before moving it into quarantine.
+- Only findings marked **THREAT** are included in this confirmation.
+- Findings marked **SUSPICIOUS** are reported for manual review and are never automatically quarantined.
+- Quarantine isolates files from their original locations.
+- Restore files from quarantine or permanently delete quarantined items through a separate, explicit action.
+- Quarantine data is stored locally in `%LOCALAPPDATA%\DARKGUARD\Quarantine`.
+
+**Important:** In this alpha, the built-in confirmed-threat signature is EICAR, a harmless antivirus test pattern. Basic heuristics are not proof that a file is malicious. DARKGUARD does not yet identify arbitrary malware or malicious installed software reliably.
+
+### Administrator access
+- On Windows, DARKGUARD requests administrator privileges at startup using the standard Windows UAC prompt.
+- If permission is denied or elevation fails, the application does not continue without the required privileges.
+- DARKGUARD does not bypass UAC or elevate silently.
 
 ### Process monitor
-- View running processes.
-- Search by process name, PID, or executable path.
-- Review available CPU, memory, user, and path information.
-- Read-only inspection: DARKGUARD does not terminate processes.
+- View running processes and search by process name, PID, or executable path.
+- Review available CPU, memory, user, and executable-path information.
+- Process inspection is read-only; DARKGUARD does not terminate processes.
 
 ### Activity history
-- Local JSONL event history.
+- Local event history for scans and response actions.
 - Search and filter recorded activity.
-- Review recent scan and quarantine actions.
 
 ### Experimental folder watcher
-- Optional monitoring for file creation, modification, and move events.
-- Uses the watchdog library.
-- This feature is experimental and can miss events. It does **not** intercept file access or provide real-time/on-access malware protection.
+- Optional monitoring for file creation, modification, and move events in a selected folder.
+- Uses the Watchdog library.
+- Experimental notifications only: it is not on-access protection and may miss events.
 
-## Getting DARKGUARD
+## Download and install
 
-### Windows alpha build
+1. Open [DARKGUARD GitHub Actions](https://github.com/DMacYT/DARKGUARD/actions/workflows/build.yml).
+2. Select the latest **successful** Windows build from the `main` branch.
+3. Download the `DARKGUARD-Windows` artifact from the run's **Artifacts** section.
+4. Extract the downloaded ZIP.
+5. Run `DARKGUARD-Setup-0.1.0.exe` if the installer is included, or use the packaged application.
+6. Approve the Windows UAC prompt when launching DARKGUARD if you want to continue with administrator privileges.
 
-1. Open the [GitHub Actions builds](https://github.com/DMacYT/DARKGUARD/actions/workflows/build.yml).
-2. Select the latest successful run on the `main` branch.
-3. In **Artifacts**, download `DARKGUARD-Windows`.
-4. Extract the ZIP archive.
-5. Run the installer if included, or launch the portable application from the extracted build folder.
+Actions artifacts are temporary CI downloads and may expire. For a permanent packaged release, check the [GitHub Releases](https://github.com/DMacYT/DARKGUARD/releases) page. A build artifact is not the same as a published GitHub Release.
 
-The Actions artifact is a CI build and may expire. Check the repository's [Releases](https://github.com/DMacYT/DARKGUARD/releases) page for a published version. Do not assume an Actions artifact is a permanent release.
+## Run from source
 
-### Run from source
-
-Requirements:
+### Requirements
 - Windows 10 or Windows 11
 - Python 3.11 or newer
 
-PowerShell:
+### PowerShell
 
 ```powershell
 git clone https://github.com/DMacYT/DARKGUARD.git
 cd DARKGUARD
 py -m venv .venv
-.\\.venv\\Scripts\\Activate.ps1
+.\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python main.py
@@ -85,44 +92,49 @@ python main.py
 If PowerShell blocks virtual-environment activation:
 
 ```powershell
-.\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt
-.\\.venv\\Scripts\\python.exe main.py
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
 ```
+
+On Windows, starting from source also triggers the standard UAC elevation request.
 
 ## Safe testing
 
-Use the official, harmless [EICAR anti-malware test file](https://www.eicar.org/download-anti-malware-testfile/) to verify signature detection. Follow the EICAR site's instructions. **Do not download, create, or execute real malware for testing.**
+Use the official, harmless [EICAR anti-malware test file](https://www.eicar.org/download-anti-malware-testfile/) to verify signature detection and the confirmation-to-quarantine workflow.
 
-## Security model and limitations
+**Never download, create, or execute real malware to test DARKGUARD.** Follow the EICAR website's safety instructions and keep Microsoft Defender enabled.
 
-DARKGUARD is designed to keep response actions under the user's control.
+## Security model and known limitations
 
-- Detection results are advisory. Heuristic findings are not confirmed malware verdicts.
-- Files are not automatically quarantined, modified, or deleted.
-- Review a file and its origin before restoring or deleting it.
-- The folder watcher is not a security boundary and may miss activity.
-- There is currently no kernel driver, boot-time protection, cloud reputation service, automatic signature-update service, or comprehensive real-time protection.
+- DARKGUARD is an experimental MVP, not a replacement for a professional antivirus.
+- Detection coverage is currently limited to EICAR and simple heuristics.
+- A heuristic **SUSPICIOUS** result is not a confirmed malware verdict.
+- The app asks before quarantining items classified as **THREAT** by its current signature rules.
+- Permanent deletion is a separate manual action from the Quarantine page.
+- There is no comprehensive malware signature database, cloud reputation service, automatic signature-update service, kernel driver, boot-time scan, or complete real-time protection.
+- The folder watcher is experimental and is not a security boundary.
 - Process information is read-only.
 - The application has not undergone an independent security audit or antivirus certification.
 
-For continuous protection, leave Microsoft Defender real-time protection enabled. Avoid running unknown files, even if DARKGUARD reports no findings.
+Keep Microsoft Defender real-time protection and Windows Firewall enabled. Do not run unknown files simply because DARKGUARD reports no findings.
 
-## Development
+## Development and tests
 
-Run the automated tests:
+Install dependencies and run the automated test suite:
 
 ```powershell
-python -m pip install -r requirements.txt pytest
+python -m pip install -r requirements.txt
+python -m pip install pytest
 python -m pytest -q
 ```
 
-The GitHub Actions workflow runs the test suite and, after tests pass, builds the Windows application and Inno Setup installer.
+GitHub Actions runs automated tests and builds the Windows application and Inno Setup installer.
 
 ### Project structure
 
 | Path | Purpose |
 | --- | --- |
-| `main.py` | Application entry point |
+| `main.py` | Application entry point and Windows elevation request |
 | `darkguard/engine.py` | File inspection and detection rules |
 | `darkguard/quarantine.py` | Quarantine, restore, and delete operations |
 | `darkguard/history.py` | Local activity history |
@@ -135,26 +147,20 @@ The GitHub Actions workflow runs the test suite and, after tests pass, builds th
 
 ## Roadmap
 
-Planned areas of work (not implemented unless listed in Features):
-- Improve scan reliability, progress reporting, and error handling.
-- Expand automated tests for file handling and quarantine edge cases.
-- Improve watcher event handling and reduce duplicate notifications.
-- Add clearer explanations for detections and scan outcomes.
-- Improve accessibility, localization, and release documentation.
+Planned work for future versions:
+- Broader, carefully validated detection coverage.
+- Improved scan reliability and handling of protected/system locations.
+- Safer quarantine recovery and integrity checks.
+- Better watcher event handling and duplicate-notification suppression.
+- More detailed scan reports and explanations.
+- UI polish, localization, and release packaging improvements.
 
-## Contributing and bug reports
+## Bug reports and contributions
 
-Bug reports and feature suggestions are welcome through [GitHub Issues](https://github.com/DMacYT/DARKGUARD/issues). Include your Windows version, DARKGUARD version, steps to reproduce, and relevant application logs. **Never attach malware samples, passwords, personal documents, or other sensitive files.**
+Report bugs and suggest features through [GitHub Issues](https://github.com/DMacYT/DARKGUARD/issues).
+
+When reporting a bug, include your Windows version, DARKGUARD version, steps to reproduce, and relevant logs. **Do not upload malware samples, passwords, personal documents, or other sensitive files.**
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
-
-
-## Administrator permissions and threat handling
-
-On Windows, DARKGUARD requests administrator access at startup through the standard UAC prompt. The app does not silently elevate itself.
-
-When a scan reports a **confirmed threat** under the signatures currently implemented, DARKGUARD asks before moving the affected file into quarantine. Files marked only **suspicious** are never automatically quarantined. Quarantine isolates files and allows review; permanent deletion remains a separate, explicit action from the Quarantine page.
-
-Important: the current detection engine is an early MVP with a built-in EICAR test signature and basic heuristics. It cannot reliably identify arbitrary malware or decide whether installed software or running processes are malicious. A clean scan is not proof that a PC is safe. Keep Microsoft Defender enabled.
+DARKGUARD is released under the [MIT License](LICENSE).
