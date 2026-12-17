@@ -10,6 +10,21 @@ EXECUTABLE_SUFFIXES = {".exe", ".dll", ".scr", ".com", ".bat", ".cmd", ".ps1", "
 DOUBLE_SUFFIXES = {".pdf.exe", ".doc.exe", ".docx.exe", ".jpg.exe", ".png.exe", ".txt.exe", ".xlsx.exe"}
 
 
+def _hash_and_check_eicar(path: Path, chunk_size: int = 64 * 1024) -> tuple[str, bool]:
+    """Hash a file and detect EICAR in one streaming pass."""
+    digest = hashlib.sha256()
+    overlap = b""
+    found = False
+    with path.open("rb") as stream:
+        while chunk := stream.read(chunk_size):
+            digest.update(chunk)
+            if not found:
+                data = overlap + chunk
+                found = EICAR_MARKER in data
+                overlap = data[-(len(EICAR_MARKER) - 1):]
+    return digest.hexdigest(), found
+
+
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -43,8 +58,8 @@ def inspect_file(path: Path) -> dict:
             result.update(status="skipped", reason="Not a regular file")
             return result
         result["size"] = path.stat().st_size
-        result["sha256"] = sha256_file(path)
-        if _contains_eicar(path):
+        result["sha256"], eicar_found = _hash_and_check_eicar(path)
+        if eicar_found:
             result.update(status="threat", reason="EICAR antivirus test signature")
             return result
         lower_name = path.name.lower()
