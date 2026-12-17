@@ -6,6 +6,10 @@ DARKGUARD is an experimental desktop security project focused on local file insp
 
 > **Development build:** DARKGUARD is an early MVP, not a certified antivirus and not a replacement for Microsoft Defender. Keep Windows Security and Windows Firewall enabled. A clean scan does not prove that a device is malware-free.
 
+## First release — v0.1.0
+
+This is the first public MVP release. It provides local file scanning, manually controlled quarantine, a read-only process viewer, local activity history, and an experimental folder watcher. It is not a replacement for Microsoft Defender.
+
 ## Current features
 
 - Quick scan of the current user's home directory.
