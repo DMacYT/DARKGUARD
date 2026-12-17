@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.1.1"
+  #define AppVersion "0.2.0"
 #endif
 
 #define AppName "DARKGUARD"
@@ -30,7 +30,7 @@ ArchitecturesInstallIn64BitMode=x64
 PrivilegesRequired=admin
 CloseApplications=force
 RestartApplications=no
-VersionInfoVersion=0.1.1.0
+VersionInfoVersion=0.2.0.0
 VersionInfoProductVersion={#AppVersion}
 VersionInfoCompany={#AppPublisher}
 VersionInfoDescription=DARKGUARD Windows Security
